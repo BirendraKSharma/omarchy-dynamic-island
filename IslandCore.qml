@@ -70,6 +70,27 @@ Item {
   property var manifest: null
   property string omarchyPath: ""
 
+  // Embedded in an Omarchy bar widget instead of a layer-shell overlay.
+  property var hostScreen: null
+  property int hostBarHeight: 28
+  property bool hostLight: false
+  property color hostBackground: "#141416"
+  property color hostForeground: "#ffffff"
+  property string hostFont: ""
+  property bool hostPopupOpen: false
+  signal popupOpenRequested(string name)
+  signal popupCloseRequested()
+
+  onHostPopupOpenChanged: {
+    if (!hostPopupOpen && mode === "expanded") {
+      springMode = "close"
+      pageSlide = 0
+      mode = "compact"
+    }
+  }
+
+  Binding { target: Theme; property: "font"; value: island.hostFont || Theme.font }
+
   readonly property string pluginDir: {
     var u = String(Qt.resolvedUrl("."))
     return u.indexOf("file://") === 0 ? decodeURIComponent(u.substring(7)).replace(/\/$/, "") : u
@@ -83,6 +104,9 @@ Item {
     hoverDelay: 380,
     collapseDelay: 650,
     reduceMotion: false,
+    // Clock at rest, like the upstream Dynamic Island. Set false to let the
+    // pill stay a small island mark when there is no live activity (useful
+    // when another bar widget already shows the time).
     idleClock: true,
     clockFormat: "ddd d MMM  HH:mm",
     language: "en",         // en | es | ru | tr | auto (follow the system)
@@ -102,7 +126,7 @@ Item {
     hideOnFullscreen: true,
     miniIslands: true,      // a small island on every other screen (time, music, timer, notifications)
     hidden: false,          // put away by the eye button / hide IPC; a faint handle brings it back
-    glass: true,            // Liquid Glass: translucent, blurred, light on the edges, liquid merges
+    glass: false,           // the bar widget keeps Omarchy's own surfaces
     glassOpacity: 0.56,     // how dark the glass is (0..1)
     ambient: true,          // artwork-colored glow around the island while music plays
     ambientAudio: true,     // …breathing with the sound (needs cava)
@@ -113,6 +137,14 @@ Item {
   property var userConfig: ({})
   function cfg(key) { return userConfig[key] !== undefined ? userConfig[key] : defaults[key] }
 
+  function fileText(file) {
+    try {
+      if (typeof file.text === "function") return String(file.text())
+      if (typeof file.text === "string") return file.text
+    } catch (e) {}
+    return ""
+  }
+
   FileView {
     id: configFile
     path: island.home + "/.config/omarchy/dynamic-island.json"
@@ -120,7 +152,11 @@ Item {
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: { try { island.userConfig = JSON.parse(text()) || {} } catch (e) { console.warn("dynamic-island: bad config", e) } }
+    onLoaded: {
+      var raw = island.fileText(configFile)
+      if (!raw) { island.userConfig = ({}); return }
+      try { island.userConfig = JSON.parse(raw) || {} } catch (e) { console.warn("dynamic-island: bad config", e) }
+    }
     onLoadFailed: island.userConfig = ({})
   }
 
@@ -148,10 +184,11 @@ Item {
     userConfig = next
     configFile.setText(JSON.stringify(next, null, 2) + "\n")
   }
-  readonly property bool lightMode: cfg("appearance") === "light"
+  readonly property bool lightMode: island.hostLight
   Binding { target: Theme; property: "light"; value: island.lightMode }
-  Binding { target: Theme; property: "bg"; value: island.lightMode ? island.cfg("lightColor") : island.cfg("color") }
-  Binding { target: Theme; property: "glass"; value: island.glassOn }
+  Binding { target: Theme; property: "bg"; value: island.hostBackground }
+  Binding { target: Theme; property: "glass"; value: false }
+  Binding { target: Theme; property: "overrideInk"; value: island.hostForeground }
 
   // Text follows the Omarchy system font (omarchy font set …).
   Process {
@@ -159,7 +196,7 @@ Item {
     command: ["omarchy-font-current"]
     running: true
     stdout: StdioCollector {
-      onStreamFinished: { var f = text.trim(); if (f) Theme.font = f }
+      onStreamFinished: { var f = text.trim(); if (f && !island.hostFont) Theme.font = f }
     }
   }
 
@@ -167,11 +204,12 @@ Item {
   property string omarchyAgent: ""
   readonly property string agentId: cfg("agent") || omarchyAgent
   FileView {
+    id: defaultAgentFile
     path: island.home + "/.config/omarchy/defaults/agent"
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: island.omarchyAgent = text().trim()
+    onLoaded: island.omarchyAgent = island.fileText(defaultAgentFile).trim()
   }
   // ---- agents installed here (the ones the island connects to), for the
   // usage cards on Home.
@@ -316,12 +354,11 @@ Item {
   // same card offers that setup ("--recommended"), which the user can undo.
   property int barCenterCount: 0
   property string activeBar: ""
-  readonly property bool onIslandsBar: activeBar === "lobo.islands"
-  readonly property bool barHint: activeBar !== "" && (!onIslandsBar || barCenterCount > 0)
-    && cfg("barHintDismissed") !== true
+  readonly property bool onIslandsBar: false
+  readonly property bool barHint: false
   Process {
     id: barCenterProbe
-    running: true
+    running: false
     command: ["sh", "-c",
       "f=\"$HOME/.config/omarchy/shell.json\"; [ -f \"$f\" ] || f=\"${OMARCHY_PATH:-/usr/share/omarchy}/config/omarchy/shell.json\"; " +
       "printf '%s\\n' \"$(jq -r '.bar.layout.center | length' \"$f\" 2>/dev/null)\"; " +
@@ -338,11 +375,7 @@ Item {
     id: barSetup
     onExited: barCenterProbe.running = true
   }
-  function makeRoomInBar() {
-    if (barSetup.running) return
-    barSetup.command = [pluginDir + "/bin/dynamic-island-bar-setup"].concat(onIslandsBar ? [] : ["--recommended"])
-    barSetup.running = true
-  }
+  function makeRoomInBar() {}
 
   // ---- shortcuts
   // The Home page's cards. `shortcuts` in the config lists them in order:
@@ -693,13 +726,11 @@ Item {
   RecordingService { id: recordingSvc }
   AudioLevel {
     id: audioSvc
-    active: island.ambientOn && island.cfg("ambientAudio") && !Theme.reduceMotion
-    // The glow is only drawn around the closed island and music bubbles;
-    // cava sleeps while the expanded island hides it.
-    wanted: island.mode !== "expanded" || [rightBubble, leftBubble].some(b => b.kind === "music" && b.shown)
+    active: false
+    wanted: false
   }
   readonly property alias audio: audioSvc
-  readonly property bool ambientOn: cfg("ambient") && musicLive && !fullscreenHidden && !tuckedAway
+  readonly property bool ambientOn: false
 
   readonly property alias agents: agentsSvc
   readonly property alias music: musicSvc
@@ -765,16 +796,17 @@ Item {
       else if (k === "timer" && timer.active) out.push(k)
       else if (k === "music" && musicLive) out.push(k)
       else if (k === "recording" && recording.active) out.push(k)
-      else if (k === "shelf" && shelf.count > 0) out.push(k)
     }
     // Activities missing from a user's custom priority still show, last.
-    var all = ["agent", "recording", "timer", "music", "shelf"]
+    // The shelf is not a live activity in the bar: its count lives on the
+    // Shelf tab badge and the resting pill keeps the clock (which is often
+    // the bar's only clock now).
+    var all = ["agent", "recording", "timer", "music"]
     for (var j = 0; j < all.length; j++) {
       var a = all[j]
       if (out.indexOf(a) !== -1 || order.indexOf(a) !== -1) continue
       if ((a === "agent" && (agents.live || recentlyFinished)) || (a === "timer" && timer.active)
-          || (a === "music" && musicLive) || (a === "recording" && recording.active)
-          || (a === "shelf" && shelf.count > 0)) out.push(a)
+          || (a === "music" && musicLive) || (a === "recording" && recording.active)) out.push(a)
     }
     return out
   }
@@ -790,12 +822,11 @@ Item {
   // activity that ends just leaves its slot (the others close up), a new one
   // takes the next free slot. Once nothing is live the arrangement resets.
   property var arrangement: []
-  // The shelf is a side bubble: alone, it leaves the center to the clock
-  // ("idle") unless you double-click it into the middle.
+  // The shelf is a side bubble in the overlay; in the bar widget there are no
+  // side bubbles, so it is a normal compact activity when it is the only one.
   readonly property var slots: {
     var out = arrangement.filter(k => live.indexOf(k) !== -1)
     for (var i = 0; i < live.length; i++) if (out.indexOf(live[i]) === -1) out.push(live[i])
-    if (out.length === 1 && out[0] === "shelf" && arrangement[0] !== "shelf") out.unshift("idle")
     return out
   }
   onLiveChanged: if (live.length === 0 && arrangement.length) arrangement = []
@@ -845,7 +876,7 @@ Item {
   function setPage(name) {
     if (!name || name === page) return
     var from = pages.indexOf(page), to = pages.indexOf(name)
-    pageSlide = mode === "expanded" && from !== -1 && to !== -1 ? (to > from ? 1 : -1) : 0
+    pageSlide = hostPopupOpen && from !== -1 && to !== -1 ? (to > from ? 1 : -1) : 0
     springMode = "resize"
     page = name
   }
@@ -881,15 +912,17 @@ Item {
     if (name === "claude") name = "agent"
     if (name === "permission" && agents.pending.length === 0) name = "agent"
     name = name || defaultPage()
-    if (mode === "expanded") { collapseTimer.stop(); setPage(name); openedBy = by || openedBy; focusScope.forceActiveFocus(); return }
-    pageSlide = 0
-    page = name
-    openedBy = by || "pointer"
-    pointerVisited = hover.hovered
-    springMode = "open"
-    mode = "expanded"
     collapseTimer.stop()
-    focusScope.forceActiveFocus()
+    if (mode !== "expanded") {
+      pageSlide = 0
+      springMode = "open"
+      mode = "expanded"
+      page = name
+    } else {
+      setPage(name)
+    }
+    openedBy = by || openedBy
+    popupOpenRequested(name)
   }
 
   // ---- refresh
@@ -909,6 +942,7 @@ Item {
     pageSlide = 0
     page = "home"
     mode = "compact"
+    popupCloseRequested()
     peek("restart", I18n.t("Ada yenilendi"), "", Theme.green, 1500)
     if (minisLaunched) minisReplay.restart()
   }
@@ -922,16 +956,16 @@ Item {
   }
 
   function toggle() {
-    if (mode === "expanded") collapse()
+    if (hostPopupOpen || mode === "expanded") collapse()
     else openPage(defaultPage(), "key")
   }
 
   function collapse() {
-    if (mode === "compact") return
+    collapseTimer.stop()
     springMode = "close"
     pageSlide = 0
     mode = "compact"
-    collapseTimer.stop()
+    popupCloseRequested()
   }
 
   function cyclePage(delta) {
@@ -943,17 +977,11 @@ Item {
 
   // ---- peek
   property var peekData: ({ icon: "", title: "", subtitle: "", tint: "#ffffff", target: "" })
-  function peek(icon, title, subtitle, tint, ms, target) {
-    if (mode === "expanded" || !introDone || userHidden) return
-    peekData = { icon: icon, title: title || "", subtitle: subtitle || "", tint: tint || Theme.fg, target: target || "" }
-    springMode = "open"
-    mode = "peek"
-    peekTimer.interval = ms || 2200
-    peekTimer.restart()
-  }
+  function peek(icon, title, subtitle, tint, ms, target) { return }
+
   Timer {
     id: peekTimer
-    onTriggered: if (island.mode === "peek" && !hover.hovered) island.collapse(); else if (island.mode === "peek") restart()
+    onTriggered: if (island.mode === "peek" && !false) island.collapse(); else if (island.mode === "peek") restart()
   }
 
   // ---- motion helpers
@@ -1004,7 +1032,7 @@ Item {
         try {
           var data = JSON.parse(text)
           var found = null
-          var targetMon = barProbe.monitor || (window.screen ? window.screen.name : "") || (island.focusedMonitor ? island.focusedMonitor.name : "")
+          var targetMon = barProbe.monitor || (island.hostScreen ? island.hostScreen.name : "") || (island.focusedMonitor ? island.focusedMonitor.name : "")
           for (var mon in data) {
             if (targetMon && mon !== targetMon) continue
             var levels = data[mon].levels || {}
@@ -1045,14 +1073,13 @@ Item {
     }
   }
   Timer {
-    // Right after a shell (re)start the bar may not exist yet: look again
-    // quickly until it does, then only now and then.
+    // The host bar gives the widget its height: no probe needed.
     interval: island.barSettled ? 10000 : 250
     repeat: true
-    running: true
+    running: false
     triggeredOnStart: true
     onTriggered: {
-      barProbe.monitor = window.screen ? window.screen.name : ""
+      barProbe.monitor = island.hostScreen ? island.hostScreen.name : ""
       if (!barProbe.running) barProbe.running = true
     }
   }
@@ -1064,9 +1091,7 @@ Item {
   readonly property int compactH: {
     var v = cfg("compactHeight")
     if (typeof v === "number" && v > 0) return v
-    if (!barGeom) return onIslandsBar ? 32 : 34
-    if (onIslandsBar || barGeom.h >= 36) return Math.max(24, Math.min(44, barGeom.h - islandsEdgeGap))
-    return Math.max(22, barGeom.h - 4)
+    return Math.max(20, hostBarHeight - 4)
   }
   readonly property int topY: {
     var v = cfg("topOffset")
@@ -1082,7 +1107,7 @@ Item {
   // like liquid: the glass flexes ("jelly") on opening, closing and touch,
   // lights up when touched ("energy"), and its specular edge follows the
   // pointer.
-  readonly property bool glassOn: cfg("glass") !== false
+  readonly property bool glassOn: false
   onGlassOnChanged: glassSetup.run()
   QtObject {
     id: glassSetup
@@ -1092,21 +1117,12 @@ Item {
     }
   }
   Process { id: blurProc }
-  Timer { running: true; interval: 50; onTriggered: glassSetup.run() }
+  Timer { running: false; interval: 50; onTriggered: glassSetup.run() }
   // Hyprland reloads its config (and drops runtime rules) on every save.
   Connections {
     target: Hyprland
-    function onRawEvent(event) {
-      if (event.name === "configreloaded" || event.name === "focusedmon" || event.name === "monitoradded" || event.name === "monitorremoved") {
-        island.barSettled = false
-        island.barStable = 0
-        barProbe.monitor = window.screen ? window.screen.name : ""
-        if (!barProbe.running) barProbe.running = true
-        if (island.glassOn && !hyprGlassProbe.running) hyprGlassProbe.running = true
-        if (island.glassOn) glassSetup.run()
-        hyprGlassSetup.run()
-      }
-    }
+    enabled: false
+    function onRawEvent(event) {}
   }
 
   // HyprGlass (a Hyprland plugin) loaded: the compositor draws real
@@ -1164,7 +1180,7 @@ Item {
   Behavior on pullY { enabled: !Theme.reduceMotion; SpringAnimation { spring: 16; damping: 0.75; epsilon: 0.1 } }
   Behavior on pullAmp {
     enabled: !Theme.reduceMotion
-    NumberAnimation { duration: island.pullAmp > 0.1 && !hover.hovered ? 260 : 90; easing.type: Easing.OutCubic }
+    NumberAnimation { duration: island.pullAmp > 0.1 && !false ? 260 : 90; easing.type: Easing.OutCubic }
   }
   property real glassEnergy: 0
   function flash() {
@@ -1200,7 +1216,7 @@ Item {
   //   hidden → drop (circle falls into place) → done (morphs to full width)
   readonly property bool geometryKnown: barSettled
     || (typeof cfg("compactHeight") === "number" && typeof cfg("topOffset") === "number")
-  property string intro: "hidden"
+  property string intro: "done"
   readonly property bool introDone: intro === "done"
   property real introY: 0
   onGeometryKnownChanged: if (geometryKnown) introStart.restart()
@@ -1236,9 +1252,9 @@ Item {
   // island has landed, a drop of glass buds off each side that has a screen
   // beyond it, pinches off, flies out over the screen's edge and lands on
   // the next screen, where it grows into that screen's mini island.
-  readonly property bool miniOn: cfg("miniIslands") !== false
-  readonly property var screenObj: window.screen
-  readonly property string screenName: window.screen ? window.screen.name : ""
+  readonly property bool miniOn: false
+  readonly property var screenObj: island.hostScreen
+  readonly property string screenName: island.hostScreen ? island.hostScreen.name : ""
   // Directions are "left", "right", "up", "down": where another screen
   // lies from this one, by the larger of the offsets between their middles
   // (so the drop follows how the screens are actually arranged).
@@ -1286,7 +1302,7 @@ Item {
     return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up")
   }
   function dirHasScreen(dir) {
-    var me = window.screen
+    var me = island.hostScreen
     if (!me) return false
     var all = Quickshell.screens
     for (var i = 0; i < all.length; i++)
@@ -1389,7 +1405,7 @@ esac`]
   readonly property int expandedW: {
     var v = cfg("expandedWidth")
     var base = typeof v === "number" && v >= 320 && v <= 800 ? v : 500
-    if (window.screen && window.screen.width > 0) return Math.min(base, window.screen.width - 32)
+    if (island.hostScreen && island.hostScreen.width > 0) return Math.min(base, island.hostScreen.width - 32)
     return base
   }
 
@@ -1407,7 +1423,7 @@ esac`]
   // closed island flicker and lose height under HyprGlass.
   readonly property int surfaceH: expandedNow || tallHold.running || !introDone ? 720
     : Math.max(topY, 0) + Math.max(compactH, 64) + 72
-  readonly property bool hovered: hover.hovered
+  readonly property bool hovered: false
   // Split in two, each half reacts on its own: no whole-island grow or lean;
   // the half under the pointer lights up and hovering opens its agent.
   readonly property int hoveredHalf: halvesOn && hovered ? (hover.point.position.x < stage.width / 2 ? 0 : 1) : -1
@@ -1415,7 +1431,7 @@ esac`]
   readonly property int hoverGrowW: mode === "compact" && hovered && !halvesOn ? 12 : 0
   readonly property int hoverGrowH: mode === "compact" && hovered && !halvesOn ? 2 : 0
 
-  readonly property int idleW: cfg("idleClock") ? Math.max(130, Math.ceil(clockMetrics.advanceWidth) + 44) : 130
+  readonly property int idleW: cfg("idleClock") ? Math.max(130, Math.ceil(clockMetrics.advanceWidth) + 44) : 42
   readonly property int liveW: {
     if (splitIsland) return 352
     if (primary === "agent") return 300
@@ -1459,7 +1475,7 @@ esac`]
     id: hoverTimer
     interval: island.cfg("hoverDelay")
     onTriggered: {
-      if (!hover.hovered || island.mode === "expanded") return
+      if (!false || island.mode === "expanded") return
       // Over one half of a split island: that half's agent.
       if (island.hoveredAgent) island.showAgent(island.hoveredAgent)
       else island.openPage(island.defaultPage(), "pointer")
@@ -1469,7 +1485,7 @@ esac`]
   Timer {
     id: collapseTimer
     interval: island.cfg("collapseDelay")
-    onTriggered: if (!hover.hovered && !island.locked && island.mode === "expanded") island.collapse()
+    onTriggered: if (!island.hostPopupOpen && !island.locked && island.mode === "expanded") island.collapse()
   }
 
   onHoveredChanged: {
@@ -1482,7 +1498,7 @@ esac`]
       if (mode === "expanded" && !locked && (openedBy === "pointer" || pointerVisited)) collapseTimer.restart()
     }
   }
-  onLockedChanged: if (!locked && mode === "expanded" && !hovered && (pointerVisited || openedBy === "pointer")) collapseTimer.restart()
+  onLockedChanged: if (!island.hostPopupOpen && !locked && mode === "expanded" && !hovered && (pointerVisited || openedBy === "pointer")) collapseTimer.restart()
 
   // ================================================================ fullscreen
 
@@ -1533,17 +1549,11 @@ hyprctl -j monitors 2>/dev/null | jq -c --argjson c "$c" 'map({key: .name, value
     onTriggered: if (!fullscreenProbe.running) fullscreenProbe.running = true; else restart()
   }
   // Now and then as well, in case an event was missed.
-  Timer { running: true; repeat: true; interval: 4000; triggeredOnStart: true; onTriggered: fullscreenRefresh.restart() }
+  Timer { running: false; repeat: true; interval: 4000; triggeredOnStart: true; onTriggered: fullscreenRefresh.restart() }
   Connections {
     target: Hyprland
-    function onRawEvent(event) {
-      var n = event.name
-      if (n === "fullscreen" || n === "workspace" || n === "workspacev2" || n === "focusedmon" || n === "focusedmonv2"
-          || n === "activespecial" || n === "activespecialv2" || n === "openwindow" || n === "closewindow"
-          || n === "movewindow" || n === "movewindowv2" || n === "moveworkspace" || n === "moveworkspacev2"
-          || n === "monitoradded" || n === "monitorremoved" || n === "changefloatingmode")
-        fullscreenRefresh.restart()
-    }
+    enabled: false
+    function onRawEvent(event) {}
   }
 
   // ================================================================ IPC
@@ -1589,755 +1599,15 @@ hyprctl -j monitors 2>/dev/null | jq -c --argjson c "$c" 'map({key: .name, value
     }
   }
 
-  // ================================================================ glow
-
-  // HyprGlass turns every visible pixel of the island's layer into glass,
-  // so the music's ambient glow lives on a layer of its own while it is on:
-  // same size and place, one layer level down (Top, under the island's
-  // Overlay) so it always stays beneath it, no input, and not glassed.
-  // Without HyprGlass the glow stays in the island.
-  PanelWindow {
-    id: glowWindow
-    // Not mapped (no second layer surface) unless the glow is in use.
-    visible: !island.captureHidden && island.hyprGlassOn && (island.ambientOn || ambient.visible)
-    screen: window.screen
-    anchors { top: true }
-    implicitWidth: window.implicitWidth
-    implicitHeight: window.implicitHeight
-    color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "dynamic-island-glow"
-    WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-    mask: Region {}
-
-    // The island's glow, following the stage (place, scale, fade).
-    Item {
-      visible: island.hyprGlassOn && ambient.visible
-      x: stage.x
-      y: stage.y
-      width: stage.width
-      height: stage.height
-      scale: stage.scale
-      transformOrigin: Item.Top
-      opacity: stage.opacity * ambient.opacity
-
-      RectangularShadow {
-        x: 0
-        width: Math.round(parent.width * 0.7)
-        height: parent.height
-        radius: shape.radius
-        blur: 24 + ambient.level * 10
-        spread: -2 + ambient.level * 3
-        color: Qt.rgba(ambient.leftColor.r, ambient.leftColor.g, ambient.leftColor.b, ambient.strength)
-      }
-      RectangularShadow {
-        x: Math.round(parent.width * 0.3)
-        width: parent.width - x
-        height: parent.height
-        radius: shape.radius
-        blur: 24 + ambient.level * 10
-        spread: -2 + ambient.level * 3
-        color: Qt.rgba(ambient.rightColor.r, ambient.rightColor.g, ambient.rightColor.b, ambient.strength)
-      }
-    }
-
-    // A music bubble's glow, following the bubble.
-    Repeater {
-      model: [rightBubble, leftBubble]
-      delegate: RectangularShadow {
-        required property var modelData
-        readonly property var b: modelData
-        readonly property real level: island.audio.available && island.audio.active ? island.audio.level : 0.45
-        readonly property bool on: island.hyprGlassOn && island.ambientOn && b.kind === "music" && b.shown
-        x: b.x
-        y: b.y
-        width: b.width
-        height: b.height
-        radius: width / 2
-        scale: b.bodyScale
-        blur: 14 + level * 6
-        spread: -2 + level * 2
-        color: Qt.rgba(ambient.leftColor.r, ambient.leftColor.g, ambient.leftColor.b, 0.28 + level * 0.3)
-        opacity: on ? b.opacity : 0
-        visible: opacity > 0.01
-        Behavior on opacity { NumberAnimation { duration: Theme.ms(900); easing.type: Easing.InOutQuad } }
-      }
-    }
+  // Stand-ins for overlay-only objects the core still references.
+  QtObject {
+    id: hover
+    property bool hovered: false
+    property var point: ({ position: ({ x: 0, y: 0 }) })
   }
-
-  // ================================================================ window
-
-  PanelWindow {
-    id: window
-    visible: !island.captureHidden
-
-    screen: {
-      var want = island.cfg("screen") || (island.focusedMonitor ? island.focusedMonitor.name : "")
-      var screens = Quickshell.screens
-      for (var i = 0; i < screens.length; i++) if (screens[i].name === want) return screens[i]
-      return screens.length ? screens[0] : null
-    }
-    onScreenChanged: {
-      island.barSettled = false
-      island.barStable = 0
-      barProbe.monitor = window.screen ? window.screen.name : ""
-      if (!barProbe.running) barProbe.running = true
-    }
-    // Centred at the top (no left/right anchor). Tall enough for the biggest
-    // page (the agent page with its feed expanded) while open; the surface is
-    // transparent and clicks pass through.
-    anchors { top: true }
-    implicitWidth: Math.min(screen ? screen.width : island.surfaceW, island.surfaceW)
-    implicitHeight: island.surfaceH
-    color: "transparent"
-    exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.namespace: "dynamic-island"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.keyboardFocus: island.mode === "expanded" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-
-    // Only the island (and its bubble) take input; everything else on this
-    // surface clicks straight through to the bar and windows.
-    mask: Region {
-      item: island.fullscreenHidden || island.tuckedAway || island.intro === "hidden" ? null : maskItem
-      Region { item: island.fullscreenHidden || island.tuckedAway || !rightBubble.shown ? null : rightHit }
-      Region { item: island.fullscreenHidden || island.tuckedAway || !leftBubble.shown ? null : leftHit }
-      Region { item: island.tuckedAway && !island.fullscreenHidden ? handle : null }
-    }
-
-    FocusScope {
-      id: focusScope
-      anchors.fill: parent
-      focus: true
-
-      Keys.onPressed: event => {
-        if (event.key === Qt.Key_Escape) {
-          // Esc closes the island; it never answers. The request stays open
-          // (N or the Deny button refuse it) and the terminal prompt stays live.
-          if (island.page === "timer" && timer.ringing) timer.dismissRing()
-          else island.collapse()
-          event.accepted = true
-        } else if (island.page === "permission" && agents.currentRequest) {
-          // A held key must not run through the queue answering unseen requests.
-          if (event.isAutoRepeat) { event.accepted = true; return }
-          if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Y) {
-            agents.respond("", "allow"); event.accepted = true
-          } else if (event.key === Qt.Key_A && agents.currentRequest.canAlways) {
-            agents.respond("", "always"); event.accepted = true
-          } else if (event.key === Qt.Key_N) {
-            agents.respond("", "deny"); event.accepted = true
-          } else if (event.key === Qt.Key_T) {
-            agents.focusTerminal(agents.sessions[agents.currentRequest.session]); event.accepted = true
-          }
-        } else if (island.mode === "expanded" && (event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_Tab) {
-          island.cyclePage(1); event.accepted = true
-        } else if (island.mode === "expanded" && event.key === Qt.Key_BracketRight) {
-          island.cyclePage(1); event.accepted = true
-        } else if (island.mode === "expanded" && event.key === Qt.Key_BracketLeft) {
-          island.cyclePage(-1); event.accepted = true
-        } else if (island.page === "shelf" && island.mode === "expanded" && (event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_V) {
-          // Ctrl+V on the open shelf: what you copied goes on it.
-          island.shelf.addFromClipboard(); event.accepted = true
-        } else if (island.page === "music" && event.key === Qt.Key_Space && island.mode === "expanded") {
-          music.togglePlaying(); event.accepted = true
-        }
-      }
-
-      // ------------------------------------------------------------ shape
-
-      // The handle left while the island is hidden: a faint line where it
-      // was. Hovered it grows and says what it does; clicked, the island
-      // comes back.
-      Item {
-        id: handle
-        readonly property bool on: island.tuckedAway && !island.fullscreenHidden && !island.captureHidden
-        width: 120; height: 22
-        x: Math.round((parent.width - width) / 2)
-        y: 0
-        visible: pill.opacity > 0.01
-        HoverHandler { id: handleHover; enabled: handle.on; cursorShape: Qt.PointingHandCursor }
-        TapHandler { enabled: handle.on; onTapped: island.setHidden(false) }
-        Rectangle {
-          id: pill
-          anchors.horizontalCenter: parent.horizontalCenter
-          y: 4
-          width: handleHover.hovered ? 112 : 44
-          height: handleHover.hovered ? 16 : 5
-          radius: height / 2
-          color: handleHover.hovered ? Qt.rgba(0, 0, 0, 0.82) : Theme.ink(0.35)
-          border.width: handleHover.hovered ? 1 : 0
-          border.color: Qt.rgba(1, 1, 1, 0.14)
-          opacity: handle.on ? 1 : 0
-          Behavior on opacity { NumberAnimation { duration: Theme.ms(240) } }
-          Behavior on width { SpringAnimation { spring: 4.5; damping: 0.4; epsilon: 0.05 } }
-          Behavior on height { SpringAnimation { spring: 4.5; damping: 0.4; epsilon: 0.05 } }
-          Behavior on color { ColorAnimation { duration: Theme.ms(160) } }
-          Text {
-            anchors.centerIn: parent
-            text: I18n.t("Adayı göster")
-            textFormat: Text.PlainText
-            font.pixelSize: 10
-            color: "#ffffff"
-            opacity: handleHover.hovered && pill.height > 12 ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: Theme.ms(120) } }
-          }
-        }
-        Accessible.role: Accessible.Button
-        Accessible.name: I18n.t("Adayı göster")
-      }
-
-      Item {
-        id: stage
-        width: shape.width
-        height: shape.height
-        x: Math.round((parent.width - width) / 2) + island.shakeX + leanX
-        y: Math.round(island.topY + island.bounceY + island.introY)
-        opacity: island.fullscreenHidden || island.tuckedAway || island.intro === "hidden" ? 0 : 1
-        scale: (island.fullscreenHidden ? 0.6 : island.tuckedAway ? 0.3 : 1) * pressScale
-        transformOrigin: Item.Top
-
-        property real leanX: 0
-        property real pressScale: 1
-
-        Behavior on opacity { NumberAnimation { duration: Theme.ms(220) } }
-        Behavior on scale {
-          enabled: !Theme.reduceMotion
-          SpringAnimation { spring: Theme.snapSpring; damping: Theme.snapDamping; epsilon: 0.002 }
-        }
-        Behavior on leanX {
-          enabled: !Theme.reduceMotion
-          SpringAnimation { spring: 3; damping: 0.4; epsilon: 0.05 }
-        }
-
-        // The glass's light leans toward the pointer while it is over the
-        // island (from the top-left otherwise).
-        Binding {
-          target: island
-          property: "lightX"
-          value: hover.hovered ? (hover.point.position.x - stage.width / 2) / Math.max(1, stage.width / 2) * 0.9 - 0.2 : -0.55
-        }
-        Binding {
-          target: island
-          property: "lightY"
-          value: hover.hovered ? (hover.point.position.y - stage.height / 2) / Math.max(1, stage.height / 2) * 0.7 - 0.6 : -0.83
-        }
-
-        // The glass reaches for the pointer (compact, glass on).
-        Binding {
-          target: island
-          property: "pullAmp"
-          // Off: hovering the closed island only grows it a little.
-          value: 0
-        }
-        Binding {
-          target: island
-          property: "pullX"
-          when: hover.hovered && island.pullAmp > 0
-          value: hover.point.position.x / Math.max(0.01, stage.scale)
-        }
-        Binding {
-          target: island
-          property: "pullY"
-          when: hover.hovered && island.pullAmp > 0
-          value: hover.point.position.y / Math.max(0.01, stage.scale)
-        }
-
-        // The pointer gently pulls the compact island toward itself.
-        Binding {
-          target: stage
-          property: "leanX"
-          // Measured against where the island rests (position + leanX), not
-          // where it has leaned to, or each lean moves the pointer's
-          // relative position and leans it again: that was the jitter.
-          // Under glass the glass itself reaches for the pointer instead.
-          value: island.mode === "compact" && hover.hovered && !island.halvesOn && !island.glassOn
-            ? Math.max(-1, Math.min(1, (hover.point.position.x + stage.leanX - stage.width / 2) / (stage.width / 2))) * 3.5
-            : 0
-        }
-
-        // Ambient light, like YouTube's ambient mode: the artwork's colors
-        // glow softly out of the island's edges while music plays (left and
-        // right take the two most vivid colors) and breathe with the sound
-        // when cava is installed. Kept small: a halo, not a lamp.
-        Item {
-          id: ambient
-          anchors.fill: shape
-          // Only around the player: the island glows when music is the
-          // activity in the middle (or the open music page); when music sits
-          // in a bubble, that bubble glows instead (pages/Bubble.qml).
-          readonly property bool here: island.mode === "expanded" ? island.page === "music"
-            : island.mode === "compact" && island.primary === "music"
-          // Open on the music page, the light moves inside the card instead
-          // (musicBackdrop below), so the outer glow steps aside.
-          opacity: island.ambientOn && here && island.mode !== "expanded" ? 1 : 0
-          visible: opacity > 0.01
-          Behavior on opacity { NumberAnimation { duration: Theme.ms(900); easing.type: Easing.InOutQuad } }
-
-          // A backlight: wide and faint, starting just inside the edge so it
-          // seems to come from behind the island, and swelling softly with
-          // the sound (no flashes).
-          readonly property bool moving: island.audio.available && island.audio.active
-          readonly property real level: moving ? island.audio.level : 0.45
-          readonly property real strength: 0.26 + level * 0.3
-          property color leftColor: island.music.ambient[0]
-          property color rightColor: island.music.ambient[1]
-          Behavior on leftColor { ColorAnimation { duration: 1500 } }
-          Behavior on rightColor { ColorAnimation { duration: 1500 } }
-
-          // With HyprGlass these are drawn on the glow layer instead (see
-          // glowWindow), where HyprGlass cannot turn them into glass.
-          RectangularShadow {
-            visible: !island.hyprGlassOn
-            x: 0
-            width: Math.round(parent.width * 0.7)
-            height: parent.height
-            radius: shape.radius
-            blur: 24 + ambient.level * 10
-            spread: -2 + ambient.level * 3
-            color: Qt.rgba(ambient.leftColor.r, ambient.leftColor.g, ambient.leftColor.b, ambient.strength)
-          }
-          RectangularShadow {
-            visible: !island.hyprGlassOn
-            x: Math.round(parent.width * 0.3)
-            width: parent.width - x
-            height: parent.height
-            radius: shape.radius
-            blur: 24 + ambient.level * 10
-            spread: -2 + ambient.level * 3
-            color: Qt.rgba(ambient.rightColor.r, ambient.rightColor.g, ambient.rightColor.b, ambient.strength)
-          }
-        }
-
-        // Soft drop shadow, only once the island leaves the bar.
-        RectangularShadow {
-          anchors.fill: shape
-          radius: shape.radius
-          // Pulled in under the body and dropped lower: a soft shadow below
-          // the card, not a dark fringe hugging its edge (that fringe made
-          // the outline look fuzzy).
-          blur: 34
-          spread: -8
-          offset.y: 12
-          // Under glass a dark shadow would show through: kept light, and
-          // below the blur threshold so it is never frosted.
-          color: Qt.rgba(0, 0, 0, island.hyprGlassOn ? 0 : Theme.light ? (island.glassOn ? 0.14 : 0.22) : (island.glassOn ? 0.28 : 0.55))
-          opacity: island.mode === "compact" ? 0 : 1
-          Behavior on opacity { NumberAnimation { duration: Theme.ms(260) } }
-        }
-
-        // ---- Liquid Glass surface (the glass bodies of the island, its
-        // halves and the bubbles, in one liquid field). Spans the bubbles'
-        // reach on both sides; coordinates are the stage's own.
-        LiquidGlass {
-          id: liquid
-          visible: island.glassOn
-          readonly property real s: Math.max(0.01, stage.scale)
-          x: -padX
-          y: -12
-          width: shape.width + padX * 2
-          height: shape.height + 80 + (island.budDown > 0 ? 70 : 0)
-          readonly property real padX: Math.max(80, island.compactH * 2 + 40) + (island.budRight > 0 || island.budLeft > 0 ? 70 : 0)
-          // Jelly: the glass stretches and settles on its own while the
-          // content stays put.
-          readonly property real jw: shape.width * island.jelly
-          readonly property real jh: -shape.height * island.jelly * 0.55
-          function box(x, y, w, h) { return Qt.vector4d(x + padX - jw / 2, y + 12 - jh / 2, w + jw, h + jh) }
-          rectA: island.halvesOn ? box(0, 0, (shape.width - island.splitGap) / 2, shape.height)
-                                 : box(0, 0, shape.width, shape.height)
-          radA: {
-            var r = shape.radius, h = shape.height / 2, inner = Math.min(h, island.splitGap * 2.2)
-            return island.halvesOn ? Qt.vector4d(inner, inner, h, h) : Qt.vector4d(r, r, r, r)
-          }
-          // Whole (not split), the second body is free: a start-up drop
-          // takes it (see "mini islands"), as a round box.
-          readonly property var buds: ["right", "left", "down", "up"].filter(d => island.budProgress(d) > 0)
-          // Slots for the drops: the second body, then the bubbles' two.
-          readonly property var budSlots: island.halvesOn ? [""].concat(buds) : buds
-          rectB: island.halvesOn ? box(shape.width - (shape.width - island.splitGap) / 2, 0, (shape.width - island.splitGap) / 2, shape.height)
-                 : budSlots[0] ? budBox(budSlots[0])
-                 : Qt.vector4d(0, 0, 0, 0)
-          radB: {
-            if (!island.halvesOn && budSlots[0]) { var r = island.budRadius(island.budProgress(budSlots[0])); return Qt.vector4d(r, r, r, r) }
-            var h = shape.height / 2, inner = Math.min(h, island.splitGap * 2.2)
-            return Qt.vector4d(h, h, inner, inner)
-          }
-          function bubbleAt(b) {
-            void b.x; void b.y; void b.bodyScale; void b.opacity; void stage.x; void stage.y; void stage.scale
-            if (!b.visible || b.opacity < 0.02) return Qt.vector4d(0, 0, 0, 0)
-            var c = stage.mapFromItem(b, b.width / 2, b.height / 2)
-            var r = b.width / 2 * b.bodyScale * Math.min(1, b.opacity * 1.6) / s
-            return Qt.vector4d(c.x + padX, c.y + 12, r, 0)
-          }
-          // At start-up a drop buds off each end headed for another screen
-          // (see "mini islands"), past a bubble on that side if there is
-          // one. It takes the free second body; with drops on both sides
-          // (or a split island) a bubble's slot for that moment.
-          // Sideways from an end; down from the middle of the bottom edge; up
-          // from the middle of the top.
-          function budCenter(dir) {
-            var t = island.budProgress(dir), d = island.budDist(t)
-            var p = dir === "right" ? Qt.point(shape.width / 2 + island.budEnd(1) + d, shape.height / 2)
-              : dir === "left" ? Qt.point(shape.width / 2 - island.budEnd(-1) - d, shape.height / 2)
-              : dir === "down" ? Qt.point(shape.width / 2, shape.height + d)
-              : Qt.point(shape.width / 2, -d)
-            return Qt.point(p.x + padX, p.y + 12)
-          }
-          function budAt(dir) { var c = budCenter(dir); return Qt.vector4d(c.x, c.y, island.budRadius(island.budProgress(dir)), 0) }
-          function budBox(dir) {
-            var r = island.budRadius(island.budProgress(dir)), c = budCenter(dir)
-            return Qt.vector4d(c.x - r, c.y - r, r * 2, r * 2)
-          }
-          bub1: budSlots[1] ? budAt(budSlots[1]) : bubbleAt(leftBubble)
-          bub0: budSlots[2] ? budAt(budSlots[2]) : bubbleAt(rightBubble)
-          blend: island.mode === "compact" ? 11 : 4
-          // Dark glass is smoky; light glass is clear, a thin milky tint.
-          // With HyprGlass the compositor draws the glass: only a trace of
-          // the surface is left, enough for HyprGlass to find its shape.
-          tint: island.hyprGlassOn ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, 0.04)
-            : Theme.light
-            // Clear while compact; milkier when open, so dark text stays
-            // readable even over a dark window behind (no adaptive vibrancy here).
-            ? Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Math.max(0.08, Math.min(0.95,
-                (Number(island.cfg("glassOpacityLight")) || 0.26) + (island.mode === "compact" ? 0.10 : 0.48))))
-            : Qt.rgba(Theme.bg.r, Theme.bg.g, Theme.bg.b, Math.max(0.36, Math.min(0.95, Number(island.cfg("glassOpacity")) || 0.56)))
-          dark: Theme.light && !island.hyprGlassOn
-          rim: island.hyprGlassOn ? 0 : 1
-          light: island.glassLight
-          energy: island.glassEnergy
-          ambL: ambient.leftColor
-          ambR: ambient.rightColor
-          ambMix: ambient.opacity * (0.55 + ambient.level * 0.45)
-          pull: Qt.vector4d(island.pullX + padX, island.pullY + 12, island.pullAmp, 22)
-        }
-
-        // Drawn directly (no offscreen texture) so text and icons inside stay
-        // pixel-sharp at fractional scales. `clip` is a scissor rectangle:
-        // content keeps clear of the rounded corners.
-        Rectangle {
-          id: shape
-          clip: true
-          width: island.targetW
-          height: island.targetH
-          radius: island.targetR
-          color: island.halvesOn || island.glassOn ? "transparent" : Theme.bg
-          border.width: island.halvesOn || island.glassOn ? 0 : 1
-          border.color: island.mode === "compact" ? Theme.edge : Theme.ink(Theme.light ? 0.14 : 0.10)
-          antialiasing: true
-
-          Behavior on width {
-            enabled: !Theme.reduceMotion
-            SpringAnimation { spring: island.springK; damping: island.springD; mass: Theme.mass; epsilon: 0.25 }
-          }
-          Behavior on height {
-            enabled: !Theme.reduceMotion
-            SpringAnimation { spring: island.springK; damping: Math.min(0.9, island.springD + 0.03); mass: Theme.mass; epsilon: 0.25 }
-          }
-          Behavior on radius {
-            enabled: !Theme.reduceMotion
-            SpringAnimation { spring: Theme.closeSpring; damping: 0.5; epsilon: 0.1 }
-          }
-
-          // Music page backdrop, like Apple Music: the artwork's colors fill
-          // the open card as large, heavily blurred blobs that drift slowly.
-          // Masked to the card's rounded shape; only this layer is rendered
-          // offscreen, the text above stays sharp.
-          Item {
-            id: musicBackdrop
-            anchors.fill: parent
-            // Opening onto the music page, the colors come in with the card
-            // as it grows (no black first). Between tabs they cross-fade
-            // quickly. Closing, they vanish at once, so nothing is drawn
-            // while the card shrinks into the compact island.
-            readonly property bool expanded: island.mode === "expanded"
-            readonly property bool on: island.cfg("ambient") && expanded
-              && island.page === "music" && island.music.available
-            readonly property bool moving: on && !Theme.reduceMotion
-            // Over HyprGlass a lighter wash, so the colors tint the glass
-            // and the refraction still shows through.
-            opacity: on ? (island.hyprGlassOn ? 0.6 : 1) : 0
-            visible: opacity > 0.005
-            Behavior on opacity {
-              enabled: musicBackdrop.expanded
-              NumberAnimation { duration: Theme.ms(280); easing.type: Easing.OutCubic }
-            }
-
-            // Dark: deepened so white text reads; light: washed out so dark
-            // text does.
-            property color c1: Theme.light ? Qt.tint(island.music.ambient[0], Qt.rgba(1, 1, 1, 0.55)) : Qt.darker(island.music.ambient[0], 1.5)
-            property color c2: Theme.light ? Qt.tint(island.music.ambient[1], Qt.rgba(1, 1, 1, 0.55)) : Qt.darker(island.music.ambient[1], 1.5)
-            Behavior on c1 { ColorAnimation { duration: 1500 } }
-            Behavior on c2 { ColorAnimation { duration: 1500 } }
-
-            // Blob positions as fractions of the card, each drifting on its
-            // own slow loop so the pattern never visibly repeats.
-            // Blob positions as fractions of the card, each drifting on its
-            // own slow loop so the pattern never visibly repeats.
-            property real ax: 0.18
-            property real ay: 0.25
-            property real bx: 0.82
-            property real by: 0.7
-            property real cx: 0.5
-            property real cy: 0.9
-            SequentialAnimation {
-              loops: Animation.Infinite
-              running: musicBackdrop.moving
-              NumberAnimation { target: musicBackdrop; property: "ax"; to: 0.08; duration: 9000; easing.type: Easing.InOutSine }
-              NumberAnimation { target: musicBackdrop; property: "ax"; to: 0.45; duration: 9000; easing.type: Easing.InOutSine }
-            }
-            SequentialAnimation {
-              loops: Animation.Infinite
-              running: musicBackdrop.moving
-              NumberAnimation { target: musicBackdrop; property: "ay"; to: 0.15; duration: 11000; easing.type: Easing.InOutSine }
-              NumberAnimation { target: musicBackdrop; property: "ay"; to: 0.75; duration: 11000; easing.type: Easing.InOutSine }
-            }
-            SequentialAnimation {
-              loops: Animation.Infinite
-              running: musicBackdrop.moving
-              NumberAnimation { target: musicBackdrop; property: "bx"; to: 0.92; duration: 10000; easing.type: Easing.InOutSine }
-              NumberAnimation { target: musicBackdrop; property: "bx"; to: 0.5; duration: 10000; easing.type: Easing.InOutSine }
-            }
-            SequentialAnimation {
-              loops: Animation.Infinite
-              running: musicBackdrop.moving
-              NumberAnimation { target: musicBackdrop; property: "by"; to: 0.85; duration: 12500; easing.type: Easing.InOutSine }
-              NumberAnimation { target: musicBackdrop; property: "by"; to: 0.2; duration: 12500; easing.type: Easing.InOutSine }
-            }
-            SequentialAnimation {
-              loops: Animation.Infinite
-              running: musicBackdrop.moving
-              NumberAnimation { target: musicBackdrop; property: "cx"; to: 0.3; duration: 13000; easing.type: Easing.InOutSine }
-              NumberAnimation { target: musicBackdrop; property: "cx"; to: 0.75; duration: 13000; easing.type: Easing.InOutSine }
-            }
-            SequentialAnimation {
-              loops: Animation.Infinite
-              running: musicBackdrop.moving
-              NumberAnimation { target: musicBackdrop; property: "cy"; to: 0.95; duration: 9500; easing.type: Easing.InOutSine }
-              NumberAnimation { target: musicBackdrop; property: "cy"; to: 0.45; duration: 9500; easing.type: Easing.InOutSine }
-            }
-
-            Item {
-              id: blobs
-              anchors.fill: parent
-              visible: false
-              // Always a texture provider (the MultiEffect samples it): an
-              // invisible parent allocates nothing, so this costs nothing
-              // off the music page.
-              layer.enabled: true
-              // Rendered small and scaled up: blurring a low-resolution
-              // texture gives the very soft, edgeless look.
-              layer.textureSize: Qt.size(Math.max(16, Math.ceil(width / 128) * 16), Math.max(16, Math.ceil(height / 128) * 16))
-              layer.smooth: true
-              readonly property real d: Math.max(width, height) * 0.95
-              Rectangle {
-                width: blobs.d; height: width; radius: width / 2
-                x: blobs.width * musicBackdrop.ax - width / 2
-                y: blobs.height * musicBackdrop.ay - height / 2
-                color: musicBackdrop.c1
-              }
-              Rectangle {
-                width: blobs.d * 0.9; height: width; radius: width / 2
-                x: blobs.width * musicBackdrop.bx - width / 2
-                y: blobs.height * musicBackdrop.by - height / 2
-                color: musicBackdrop.c2
-              }
-              Rectangle {
-                width: blobs.d * 0.6; height: width; radius: width / 2
-                x: blobs.width * musicBackdrop.cx - width / 2
-                y: blobs.height * musicBackdrop.cy - height / 2
-                color: Qt.tint(musicBackdrop.c1, Qt.rgba(musicBackdrop.c2.r, musicBackdrop.c2.g, musicBackdrop.c2.b, 0.5))
-              }
-            }
-            Rectangle {
-              id: backdropMask
-              anchors.fill: parent
-              radius: shape.radius
-              visible: false
-              // Must always be a texture provider: it is the MultiEffect's
-              // mask (else "Texture t7 is not assigned a valid texture provider").
-              layer.enabled: true
-            }
-            MultiEffect {
-              anchors.fill: parent
-              source: blobs
-              blurEnabled: true
-              blur: 1
-              blurMax: 64
-              // No padding: the effect must not draw past the card.
-              autoPaddingEnabled: false
-              maskEnabled: true
-              maskSource: backdropMask
-              opacity: 0.7
-            }
-          }
-
-          // Two agents at work: the pill as two halves with a gap between.
-          // At gap 0 they are exactly the whole pill, so the split and the
-          // merge are seamless.
-          Repeater {
-            model: island.halvesOn ? [0, 1] : []
-            delegate: Rectangle {
-              required property int modelData
-              readonly property real inner: Math.min(height / 2, island.splitGap * 2.2)
-              width: (shape.width - island.splitGap) / 2
-              height: shape.height
-              x: modelData === 0 ? 0 : shape.width - width
-              readonly property bool lit: island.hoveredHalf === modelData
-              readonly property color agentTint: island.profile(island.splitOrder[modelData] || "").color
-              color: island.glassOn ? "transparent" : Theme.bg
-              border.width: lit ? 1.5 : 1
-              border.color: lit ? Qt.rgba(agentTint.r, agentTint.g, agentTint.b, 0.6) : island.glassOn ? "transparent" : Theme.edge
-              Behavior on border.color { ColorAnimation { duration: Theme.ms(160) } }
-              topLeftRadius: modelData === 0 ? height / 2 : inner
-              bottomLeftRadius: modelData === 0 ? height / 2 : inner
-              topRightRadius: modelData === 1 ? height / 2 : inner
-              bottomRightRadius: modelData === 1 ? height / 2 : inner
-            }
-          }
-
-          // Background press target: compact/peek expand on click.
-          MouseArea {
-            id: shapeMouse
-            anchors.fill: parent
-            cursorShape: island.mode === "expanded" ? Qt.ArrowCursor : Qt.PointingHandCursor
-            acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-            onPressed: if (island.mode !== "expanded") { stage.pressScale = 0.95; island.wobble(-0.03) }
-            onReleased: { stage.pressScale = 1; if (island.mode !== "expanded") island.flash() }
-            onCanceled: stage.pressScale = 1
-            onClicked: mouseEvent => {
-              if (island.mode === "expanded") return
-              if (mouseEvent.button === Qt.MiddleButton && island.primary === "music") { music.togglePlaying(); return }
-              if (mouseEvent.button === Qt.RightButton) { island.openPage("home", "pointer"); return }
-              var target = island.mode === "peek" && island.peekData.target ? island.peekData.target : island.defaultPage()
-              if (target.indexOf("open:") === 0) { Quickshell.execDetached(["xdg-open", target.substring(5)]); island.collapse(); return }
-              island.openPage(target, "pointer")
-            }
-            onWheel: wheel => {
-              if (island.mode === "expanded") { island.wheelTabs(wheel); return }
-              // Scroll on the compact island nudges the volume, as on macOS notch apps.
-              volumeWheel.feed(wheel)
-            }
-
-            Accessible.role: Accessible.Button
-            Accessible.name: "Dynamic Island"
-            Accessible.description: island.mode === "expanded" ? I18n.t("Açık") : I18n.t("Açmak için tıklayın")
-          }
-
-          // Drag files in → the shelf opens under the pointer.
-          DropArea {
-            anchors.fill: parent
-            keys: ["text/uri-list"]
-            onEntered: drag => {
-              if (!drag.hasUrls) { drag.accepted = false; return }
-              island.dragHover = true
-              if (island.page !== "shelf" || island.mode !== "expanded") island.openPage("shelf", "pointer")
-            }
-            onExited: island.dragHover = false
-            onDropped: drop => {
-              island.dragHover = false
-              var n = shelf.addUrls(drop.urls)
-              if (n > 0) {
-                drop.acceptProposedAction()
-                island.bounce()
-              }
-            }
-          }
-
-          // ---------------------------------------------------- compact
-          CompactView {
-            anchors.fill: parent
-            shown: island.mode === "compact" && island.introDone
-            island: island
-          }
-
-          // ---------------------------------------------------- peek
-          PeekView {
-            anchors.fill: parent
-            shown: island.mode === "peek"
-            island: island
-          }
-
-          // ---------------------------------------------------- expanded
-          TabStrip {
-            id: tabs
-            anchors.top: parent.top
-            anchors.topMargin: 12
-            x: Math.round((parent.width - width) / 2)
-            width: island.expandedW - 32
-            shown: island.mode === "expanded" && island.page !== "permission"
-            island: island
-          }
-
-          Item {
-            id: pageStack
-            anchors.top: parent.top
-            anchors.topMargin: island.expandedChromeH + 4
-            x: Math.round((parent.width - width) / 2)
-            width: island.expandedW - 40
-            height: currentHeight
-
-            readonly property bool open: island.mode === "expanded"
-            readonly property int currentHeight: {
-              switch (island.page) {
-                case "music": return musicPage.implicitHeight
-                case "agent": return agentPage.implicitHeight
-                case "permission": return permissionPage.implicitHeight
-                case "timer": return timerPage.implicitHeight
-                case "shelf": return shelfPage.implicitHeight
-                default: return homePage.implicitHeight
-              }
-            }
-
-            HomePage { slide: island.pageSlide; id: homePage; island: island; width: parent.width; shown: pageStack.open && island.page === "home" }
-            MusicPage { slide: island.pageSlide; id: musicPage; island: island; width: parent.width; shown: pageStack.open && island.page === "music" }
-            AgentPage { slide: island.pageSlide; id: agentPage; island: island; width: parent.width; shown: pageStack.open && island.page === "agent" }
-            PermissionPage { slide: island.pageSlide; id: permissionPage; island: island; width: parent.width; shown: pageStack.open && island.page === "permission" }
-            TimerPage { slide: island.pageSlide; id: timerPage; island: island; width: parent.width; shown: pageStack.open && island.page === "timer" }
-            ShelfPage { slide: island.pageSlide; id: shelfPage; island: island; width: parent.width; shown: pageStack.open && island.page === "shelf" }
-          }
-        }
-
-        // Hover is tracked on the whole shape, children included.
-        HoverHandler {
-          id: hover
-        }
-      }
-
-      // Input mask follows the *target* size while opening (so the pointer
-      // doesn't fall off a still-growing shape) and the live size otherwise.
-      Item {
-        id: maskItem
-        x: stage.x + (stage.width - width) / 2
-        y: stage.y
-        width: Math.max(shape.width, island.mode === "expanded" ? island.targetW : 0) * Math.min(1, stage.scale)
-        height: Math.max(shape.height, island.mode === "expanded" ? island.targetH : 0) * Math.min(1, stage.scale)
-      }
-
-      // ------------------------------------------------------------ bubbles
-      // Extra live activities split off as small circles, like iOS: the
-      // second to the right, a third to the left. Each works on its own.
-      Bubble {
-        id: rightBubble
-        island: island
-        anchor: stage
-        side: 1
-        activity: island.secondary
-      }
-      Bubble {
-        id: leftBubble
-        island: island
-        anchor: stage
-        side: -1
-        activity: island.tertiary
-      }
-      Item { id: rightHit; x: rightBubble.x; y: rightBubble.y; width: rightBubble.width; height: rightBubble.height }
-      Item { id: leftHit; x: leftBubble.x; y: leftBubble.y; width: leftBubble.width; height: leftBubble.height }
-    }
-  }
-
-  // ================================================================ mini islands
-
-  Variants {
-    model: Quickshell.screens
-    delegate: MiniIsland { host: island }
-  }
+  Item { id: focusScope; visible: false; width: 0; height: 0 }
+  Item { id: stage; visible: false; width: 0; height: 0 }
+  Item { id: shape; visible: false; width: 0; height: 0 }
+  Item { id: rightBubble; visible: false; width: 0; height: 0 }
+  Item { id: leftBubble; visible: false; width: 0; height: 0 }
 }

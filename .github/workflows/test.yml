@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Manifest is valid JSON
-        run: python -c "import json; m = json.load(open('manifest.json')); assert m['schemaVersion'] == 1 and m['entryPoints']['service']"
+        run: python -c "import json; m = json.load(open('manifest.json')); assert m['schemaVersion'] == 1 and m['entryPoints']['barWidget']"
       - name: Every QML Text sets a safe textFormat
         run: python tests/check_qml.py
       - name: Every UI string is translated (en, es, ru)

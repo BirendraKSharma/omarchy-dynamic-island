@@ -27,6 +27,8 @@ Page {
   }
 
   // ---------------------------------------------------------------- idle
+  // At rest the pill shows the time by default; "idleClock": false keeps a
+  // quiet island mark instead (e.g. when another bar widget is the clock).
   Page {
     anchors.fill: parent
     shown: view.kind === "idle"
@@ -38,6 +40,26 @@ Page {
       tabular: true
       horizontalAlignment: Text.AlignHCenter
       Accessible.name: I18n.t("Saat ") + text
+    }
+    Item {
+      anchors.centerIn: parent
+      visible: !island.cfg("idleClock")
+      width: Math.round(view.lead * 1.75)
+      height: Math.round(view.lead * 0.75)
+      Rectangle {
+        anchors.fill: parent
+        radius: height / 2
+        color: Theme.ink(0.14)
+        border.width: 1
+        border.color: Theme.ink(0.32)
+        Rectangle {
+          anchors.centerIn: parent
+          width: Math.max(3, Math.round(parent.height * 0.42))
+          height: width
+          radius: width / 2
+          color: Theme.ink(0.78)
+        }
+      }
     }
   }
 

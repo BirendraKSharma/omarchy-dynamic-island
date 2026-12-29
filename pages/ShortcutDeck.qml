@@ -30,9 +30,9 @@ Item {
   readonly property real step: 16.5                         // degrees between cards
   readonly property real tilt: 0.5                          // card rotation per degree of arc
   readonly property int topPad: 12                          // room to rise
-  // The front card shows down to a little under its name and runs on past
-  // the island's bottom edge; the ones beside it drop further out.
-  implicitHeight: topPad + Math.round(cardW * 1.22)
+  // The front card shows whole, with a little room under its name; the ones
+  // beside it drop further out and clip at the popup's bottom edge.
+  implicitHeight: topPad + cardH + 8
 
   // The hand is endless: past the last card comes the first again, so
   // both sides are always full (a short list repeats). `pos` is the turn,

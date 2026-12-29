@@ -165,7 +165,7 @@ Page {
         Item {
           id: dateLine
           width: glance.width - editButton.width - 12
-          height: 24
+          height: 26
           Text {
             id: dateText
             x: 6
@@ -180,6 +180,66 @@ Page {
             font.letterSpacing: page.dateSpacing
             renderType: Text.NativeRendering
             color: Theme.ink(Theme.light ? 0.82 : 0.86)
+          }
+          // Bar-idle choice: the clock at rest, or the small island mark.
+          Rectangle {
+            id: idleChip
+            readonly property bool on: island.cfg("idleClock") !== false
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: idleRow.implicitWidth + 18
+            height: 24
+            radius: height / 2
+            color: idleMouse.pressed ? Theme.fillPressed : idleMouse.containsMouse ? Theme.fillHover : "transparent"
+            border.width: 1
+            border.color: Theme.ink(idleMouse.containsMouse ? 0.35 : 0.22)
+            Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
+            Behavior on border.color { ColorAnimation { duration: Theme.ms(120) } }
+            Row {
+              id: idleRow
+              anchors.centerIn: parent
+              spacing: 6
+              Icon {
+                anchors.verticalCenter: parent.verticalCenter
+                name: "alarm"
+                size: 13
+                color: idleChip.on ? Theme.fg : Theme.secondary
+              }
+              Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: I18n.t("Boşta saat")
+                font.pixelSize: 11
+                color: idleChip.on ? Theme.fg : Theme.secondary
+              }
+              Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 26; height: 14; radius: 7
+                color: idleChip.on ? Theme.blue : Theme.ink(Theme.light ? 0.16 : 0.22)
+                Behavior on color { ColorAnimation { duration: Theme.ms(140) } }
+                Rectangle {
+                  width: 10; height: 10; radius: 5
+                  y: 2
+                  x: idleChip.on ? parent.width - width - 2 : 2
+                  color: "#ffffff"
+                  Behavior on x {
+                    enabled: !Theme.reduceMotion
+                    SpringAnimation { spring: 6; damping: 0.55; epsilon: 0.2 }
+                  }
+                }
+              }
+            }
+            MouseArea {
+              id: idleMouse
+              anchors.fill: parent
+              hoverEnabled: true
+              cursorShape: Qt.PointingHandCursor
+              onClicked: island.setConfig("idleClock", !idleChip.on)
+            }
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: I18n.t("Boşta saat")
+            Accessible.checked: idleChip.on
+            Accessible.onPressAction: island.setConfig("idleClock", !idleChip.on)
           }
         }
       }
@@ -306,7 +366,9 @@ Page {
           // others get a mini island). Only with more than one screen.
           Rectangle {
             id: screenButton
-            visible: page.multiScreen
+            // The bar widget follows its own bar's screen; the overlay's
+            // screen-pinning control does not apply here.
+            visible: false
             readonly property real anchorRight: batteryRow.visible ? pctRow.x + pctRow.width : -8
             x: Math.round(anchorRight - width)
             y: 3
@@ -389,6 +451,9 @@ Page {
 
             Item {
               id: themeButton
+              // The widget follows the Omarchy theme instead of the island's
+              // standalone dark/light and Liquid Glass palette.
+              visible: false
               width: 28; height: 28
               anchors.horizontalCenter: parent.horizontalCenter
               Rectangle {

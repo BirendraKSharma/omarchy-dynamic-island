@@ -1,18 +1,19 @@
 {
   "schemaVersion": 1,
-  "id": "io.github.ofa14-prog.dynamic-island",
-  "name": "Dynamic Island",
-  "version": "1.23.0",
-  "author": "Ömer Faruk Altıntaş",
+  "id": "crsstha.islandbar",
+  "name": "Dynamic Island Bar",
+  "version": "1.0.0",
+  "author": "crsstha",
   "license": "MIT",
-  "description": "An Apple-style Dynamic Island in the middle of the Omarchy bar: spring animations, now playing, timers, screen recording, a file shelf, launch shortcuts, and live coding-agent sessions (Claude Code, Codex, Antigravity CLI, OpenCode) with permission approve/deny right from the island.",
-  "kinds": [
-    "service"
-  ],
-  "entryPoints": {
-    "service": "Island.qml"
+  "description": "Dynamic Island's music, agents, timer, recording and shelf as an Omarchy bar widget, in the bar's own theme.",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Dynamic Island Bar",
+    "description": "An in-bar Dynamic Island: compact clock/activity pill opening a themed popup",
+    "category": "Media",
+    "allowMultiple": false,
+    "defaultSection": "right"
   },
-  "icon": "assets/icon.svg",
-  "preview": "preview.png",
-  "homepage": "https://github.com/ofa14-prog/omarchy-dynamic-island"
+  "homepage": "https://github.com/BirendraKSharma/omarchy-dynamic-island"
 }

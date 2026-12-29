@@ -19,7 +19,9 @@ QtObject {
   property bool glass: false
 
   // Content ink: white on dark, near-black on light. ink(a) is it at alpha a.
-  readonly property color inkColor: light ? "#1d1d1f" : "#ffffff"
+  // When embedded in the Omarchy bar, the host's own foreground is used.
+  property color overrideInk: "transparent"
+  readonly property color inkColor: overrideInk.a > 0 ? overrideInk : (light ? "#1d1d1f" : "#ffffff")
   function ink(a) { return Qt.rgba(inkColor.r, inkColor.g, inkColor.b, a) }
   readonly property color fg: inkColor
   readonly property color secondary: ink(light ? 0.68 : 0.62)
