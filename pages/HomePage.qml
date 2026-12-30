@@ -3,10 +3,10 @@ import Quickshell
 import Quickshell.Io
 import "../components"
 
-// Home: the big rolling clock and date, an idle-clock switch, real
-// notifications (Omarchy's notification service) and a compact now-playing /
-// timer card. Battery and the language/theme controls were removed to keep
-// the page quiet; launch shortcuts stay in the ShortcutDeck below.
+// Home: quiet controls (DND, idle clock, shortcut manage), live Omarchy
+// notifications, a compact now-playing / timer card and the shortcut row.
+// The date/time and live weather live in the shared island header; battery
+// and language/theme controls were removed.
 Page {
   id: page
 
@@ -14,98 +14,6 @@ Page {
   implicitHeight: pickerOpen ? Math.max(col.implicitHeight + 8, 420) : col.implicitHeight + 8
 
   property bool pickerOpen: false
-
-  property real dateSpacing: 2
-  NumberAnimation {
-    id: dateIn
-    target: page; property: "dateSpacing"
-    from: Theme.reduceMotion ? 2 : 6; to: 2
-    duration: Theme.ms(700)
-    easing.type: Easing.OutCubic
-  }
-
-  // ---- clock: one rolling slot per character.
-  TextMetrics {
-    id: digitMetrics
-    font.family: Theme.clockFont
-    font.pixelSize: page.clockSize
-    font.weight: Font.ExtraLight
-    font.variableAxes: ({ "wght": 220 })
-    text: "0"
-  }
-  FontMetrics { id: clockFontMetrics; font: digitMetrics.font }
-  readonly property int clockSize: 170
-  readonly property real digitTop: clockFontMetrics.ascent + digitMetrics.tightBoundingRect.y
-  readonly property real digitH: digitMetrics.tightBoundingRect.height
-
-  component Glyph: Text {
-    font: digitMetrics.font
-    color: Theme.fg
-    textFormat: Text.PlainText
-    renderType: Text.QtRendering
-  }
-  component Roll: Item {
-    id: roll
-    property string ch: ""
-    property int order: 0
-    readonly property bool dot: ch === "." || ch === ":"
-    TextMetrics { id: own; font: digitMetrics.font; text: roll.cur }
-    width: Math.ceil(own.advanceWidth)
-    Behavior on width {
-      enabled: !Theme.reduceMotion
-      NumberAnimation { duration: Theme.ms(420); easing.type: Easing.OutCubic }
-    }
-    height: Math.ceil(page.digitH) + 2
-    clip: true
-    property string cur: ""
-    property string prev: ""
-    property real p: 1
-    onChChanged: {
-      prev = cur
-      cur = ch
-      if (prev !== "" && prev !== cur && !Theme.reduceMotion) { p = 0; rollAnim.restart() } else p = 1
-    }
-    function replay() {
-      if (Theme.reduceMotion || dot) return
-      prev = ""
-      p = 0
-      rollAnim.restart()
-    }
-    SequentialAnimation on opacity {
-      running: roll.dot && page.shown && !Theme.reduceMotion
-      loops: Animation.Infinite
-      onRunningChanged: if (!running) roll.opacity = 1
-      NumberAnimation { to: 0.3; duration: 500; easing.type: Easing.InOutSine }
-      NumberAnimation { to: 1; duration: 500; easing.type: Easing.InOutSine }
-    }
-    SequentialAnimation {
-      id: rollAnim
-      PauseAnimation { duration: roll.order * 55 }
-      NumberAnimation { target: roll; property: "p"; from: 0; to: 1; duration: Theme.ms(620); easing.type: Easing.OutBack; easing.overshoot: 0.9 }
-    }
-    Glyph {
-      text: roll.prev
-      y: -page.digitTop + 1 - roll.height * roll.p
-      opacity: 1 - roll.p
-    }
-    Glyph {
-      text: roll.cur
-      y: -page.digitTop + 1 + roll.height * (1 - roll.p)
-      opacity: Math.min(1, roll.p * 1.5)
-    }
-  }
-
-  function intro() {
-    for (var i = 0; i < clockRow.children.length; i++) {
-      var c = clockRow.children[i]
-      if (c.replay) c.replay()
-    }
-    dateIn.restart()
-  }
-  Connections {
-    target: page
-    function onShownChanged() { if (page.shown) page.intro() }
-  }
 
   // ---- notifications: Omarchy's notification service writes its state under
   // ~/.local/state/omarchy/notifications; watch live.json and quiet.json.
@@ -217,81 +125,36 @@ Page {
   Column {
     id: col
     width: parent.width
-    spacing: 10
-
-    // ---- clock and date
-    Item {
-      width: parent.width
-      height: leftCol.height
-
-      Column {
-        id: leftCol
-        spacing: 2
-        Row {
-          id: clockRow
-          x: 2
-          readonly property bool twelve: /h/.test(String(island.cfg("clockFormat"))) && !/H/.test(String(island.cfg("clockFormat")))
-          readonly property string text: Qt.locale(island.localeName).toString(new Date(island.nowMs), twelve ? "h.mm" : "HH.mm")
-          Repeater {
-            model: clockRow.text.length
-            delegate: Roll {
-              required property int index
-              ch: clockRow.text.charAt(index)
-              order: index
-            }
-          }
-          Accessible.role: Accessible.StaticText
-          Accessible.name: clockRow.text
-        }
-        Text {
-          id: dateText
-          x: 6
-          readonly property string raw: Qt.locale(island.localeName).toString(new Date(island.nowMs), I18n.t("dddd, d MMMM"))
-          text: (I18n.lang === "tr" ? raw.split("i").join("İ") : raw).toUpperCase()
-          textFormat: Text.PlainText
-          font.family: Theme.font
-          font.pixelSize: 13
-          font.weight: Font.Medium
-          font.letterSpacing: page.dateSpacing
-          renderType: Text.NativeRendering
-          color: Theme.ink(Theme.light ? 0.82 : 0.86)
-        }
-      }
-    }
+    spacing: 12
 
     // ---- quiet controls: DND, idle clock, shortcut manage
     Item {
       width: parent.width
       height: 30
 
-      Rectangle {
-        id: dndChip
+      Item {
+        id: dndHit
         anchors.left: parent.left
-        width: dndRow.implicitWidth + 20
-        height: 30
-        radius: height / 2
-        color: dndMouse.pressed ? Theme.fillPressed : dndMouse.containsMouse ? Theme.fillHover : page.dnd ? Theme.fillHover : "transparent"
-        border.width: 1
-        border.color: page.dnd ? Theme.blue : Theme.hairline
-        Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
-        Behavior on border.color { ColorAnimation { duration: Theme.ms(120) } }
+        anchors.verticalCenter: parent.verticalCenter
+        width: dndRow.implicitWidth + 14
+        height: parent.height
 
         Row {
           id: dndRow
           anchors.centerIn: parent
-          spacing: 7
+          spacing: 8
           Icon {
             anchors.verticalCenter: parent.verticalCenter
             name: "moon"
             size: 14
-            color: page.dnd ? Theme.blue : Theme.secondary
+            color: page.dnd ? Theme.orange : Theme.secondary
           }
           Label {
             anchors.verticalCenter: parent.verticalCenter
             text: I18n.t("Rahatsız etme")
-            font.pixelSize: 12
+            font.pixelSize: 13
             strong: page.dnd
-            color: page.dnd ? Theme.fg : Theme.secondary
+            color: page.dnd ? Theme.fg : dndMouse.containsMouse ? Theme.fg : Theme.secondary
           }
         }
         MouseArea {
@@ -307,42 +170,48 @@ Page {
         Accessible.onPressAction: page.toggleDnd()
       }
 
+      Rectangle {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 1
+        color: Theme.hairline
+      }
+
       Row {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 12
+        spacing: 14
 
         // Idle clock switch: the bar clock at rest, or a small island mark.
-        Rectangle {
+        Item {
           id: idleChip
           readonly property bool on: island.cfg("idleClock") !== false
           anchors.verticalCenter: parent.verticalCenter
-          width: idleRow.implicitWidth + 20
-          height: 30
-          radius: height / 2
-          color: idleMouse.pressed ? Theme.fillPressed : idleMouse.containsMouse ? Theme.fillHover : "transparent"
-          border.width: 1
-          border.color: idleMouse.containsMouse ? Theme.ink(0.35) : Theme.hairline
-          Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
-          Behavior on border.color { ColorAnimation { duration: Theme.ms(120) } }
+          width: idleRow.implicitWidth + 10
+          height: parent.height
 
           Row {
             id: idleRow
             anchors.centerIn: parent
-            spacing: 7
+            spacing: 8
             Label {
               anchors.verticalCenter: parent.verticalCenter
               text: I18n.t("Boşta saat")
-              font.pixelSize: 12
-              color: idleChip.on ? Theme.fg : Theme.secondary
+              font.pixelSize: 13
+              color: idleChip.on ? Theme.fg : idleMouse.containsMouse ? Theme.fg : Theme.secondary
             }
             Rectangle {
               anchors.verticalCenter: parent.verticalCenter
-              width: 26; height: 14; radius: 7
-              color: idleChip.on ? Theme.blue : Theme.ink(Theme.light ? 0.16 : 0.22)
+              width: 28
+              height: 15
+              radius: 7.5
+              color: idleChip.on ? Theme.orange : Theme.ink(Theme.light ? 0.16 : 0.22)
               Behavior on color { ColorAnimation { duration: Theme.ms(140) } }
               Rectangle {
-                width: 10; height: 10; radius: 5
+                width: 11
+                height: 11
+                radius: 5.5
                 y: 2
                 x: idleChip.on ? parent.width - width - 2 : 2
                 color: "#ffffff"
@@ -369,21 +238,15 @@ Page {
         Item {
           id: manageButton
           anchors.verticalCenter: parent.verticalCenter
-          width: manageLabel.implicitWidth + 16
-          height: 26
-          Rectangle {
-            anchors.fill: parent
-            radius: height / 2
-            color: manageMouse.containsMouse ? Theme.fillHover : "transparent"
-            Behavior on color { ColorAnimation { duration: Theme.ms(120) } }
-          }
+          width: manageLabel.implicitWidth + 10
+          height: parent.height
           Label {
             id: manageLabel
             anchors.centerIn: parent
             text: I18n.t("Yönet")
-            font.pixelSize: 12
+            font.pixelSize: 13
             strong: true
-            color: Theme.blue
+            color: manageMouse.containsMouse ? Theme.fg : Theme.orange
           }
           MouseArea {
             id: manageMouse
@@ -409,16 +272,16 @@ Page {
       Column {
         id: notifCol
         width: parent.width
-        spacing: 6
+        spacing: 0
 
         Item {
           width: parent.width
-          height: 24
+          height: 30
           Label {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             text: I18n.t("Bildirimler") + " " + page.liveNotifications.length
-            font.pixelSize: 12
+            font.pixelSize: 13
             strong: true
             color: Theme.fg
           }
@@ -426,7 +289,7 @@ Page {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: I18n.t("Tümünü temizle")
-            font.pixelSize: 11
+            font.pixelSize: 12
             color: clearMouse.containsMouse ? Theme.fg : Theme.secondary
             MouseArea {
               id: clearMouse
@@ -437,45 +300,47 @@ Page {
               onClicked: page.clearNotifications()
             }
           }
+          Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.hairline
+          }
         }
 
         Repeater {
           model: page.liveNotifications
-          delegate: Rectangle {
+          delegate: Item {
             id: notifRow
             required property var modelData
             readonly property var notification: modelData
             readonly property var action: notification.actions && notification.actions.length > 0 ? notification.actions[0] : null
             width: notifCol.width
-            height: notifRowContent.implicitHeight + 16
-            radius: 12
-            color: Theme.fill
+            height: textCol.implicitHeight + 22
+
+            Rectangle {
+              id: notifDot
+              x: 2
+              y: textCol.y + 6
+              width: 5
+              height: 5
+              radius: 2.5
+              color: Theme.orange
+            }
 
             Column {
-              id: notifRowContent
-              anchors.left: parent.left
-              anchors.leftMargin: 12
-              anchors.right: parent.right
-              anchors.rightMargin: 12
-              anchors.verticalCenter: parent.verticalCenter
+              id: textCol
+              x: 16
+              y: 11
+              width: Math.max(40, notifRow.width - x - actionsRow.width - 16)
               spacing: 3
 
-              Row {
+              Label {
                 width: parent.width
-                spacing: 6
-                Rectangle {
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: 6; height: 6; radius: 3
-                  color: Theme.blue
-                }
-                Label {
-                  anchors.verticalCenter: parent.verticalCenter
-                  width: parent.width - 12
-                  text: (notifRow.notification.app || notifRow.notification.summary) + "  ·  " + page.relativeTime(notifRow.notification.ts)
-                  font.pixelSize: 11
-                  strong: true
-                  color: Theme.secondary
-                }
+                text: (notifRow.notification.app || notifRow.notification.summary) + "  ·  " + page.relativeTime(notifRow.notification.ts)
+                font.pixelSize: 11
+                strong: true
+                color: Theme.secondary
               }
               Label {
                 width: parent.width
@@ -488,44 +353,56 @@ Page {
                 width: parent.width
                 visible: notifRow.notification.body !== ""
                 text: notifRow.notification.body
-                font.pixelSize: 11
+                font.pixelSize: 12
                 color: Theme.secondary
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
               }
-              Row {
-                spacing: 12
-                Label {
-                  visible: notifRow.action !== null
-                  text: notifRow.action ? notifRow.action.label : ""
-                  font.pixelSize: 11
-                  strong: true
-                  color: actionMouse.containsMouse ? Theme.fg : Theme.blue
-                  MouseArea {
-                    id: actionMouse
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: if (notifRow.action) page.runNotificationAction(notifRow.notification, notifRow.action)
-                  }
-                }
-                Label {
-                  text: I18n.t("Kapat")
-                  font.pixelSize: 11
-                  strong: true
-                  color: dismissMouse.containsMouse ? Theme.fg : Theme.secondary
-                  MouseArea {
-                    id: dismissMouse
-                    anchors.fill: parent
-                    anchors.margins: -4
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: page.dismissNotification(notifRow.notification)
-                  }
+            }
+
+            Row {
+              id: actionsRow
+              anchors.right: parent.right
+              y: textCol.y + 1
+              spacing: 16
+
+              Label {
+                visible: notifRow.action !== null
+                text: notifRow.action ? notifRow.action.label : ""
+                font.pixelSize: 12
+                strong: true
+                color: actionMouse.containsMouse ? Theme.fg : Theme.orange
+                MouseArea {
+                  id: actionMouse
+                  anchors.fill: parent
+                  anchors.margins: -5
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: if (notifRow.action) page.runNotificationAction(notifRow.notification, notifRow.action)
                 }
               }
+              Label {
+                text: I18n.t("Kapat")
+                font.pixelSize: 12
+                strong: true
+                color: dismissMouse.containsMouse ? Theme.fg : Theme.secondary
+                MouseArea {
+                  id: dismissMouse
+                  anchors.fill: parent
+                  anchors.margins: -5
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: page.dismissNotification(notifRow.notification)
+                }
+              }
+            }
+
+            Rectangle {
+              anchors.bottom: parent.bottom
+              width: parent.width
+              height: 1
+              color: Theme.hairline
             }
           }
         }
@@ -583,7 +460,7 @@ Page {
               width: parent.width * Math.max(0, Math.min(1, island.music.length > 0 ? island.music.position / island.music.length : 0))
               height: parent.height
               radius: 1
-              color: Theme.blue
+              color: Theme.fg
             }
           }
           Label {
@@ -720,7 +597,7 @@ Page {
       }
     }
 
-    // ---- shortcuts: a hand of cards (pages/ShortcutDeck.qml)
+    // ---- shortcuts: compact icon row (pages/ShortcutDeck.qml)
     ShortcutDeck {
       id: deck
       width: parent.width
@@ -730,7 +607,10 @@ Page {
     }
   }
 
-  onShownChanged: if (!shown) page.pickerOpen = false
+  onShownChanged: {
+    if (!shown) page.pickerOpen = false
+    else page.clockTick = Date.now() / 1000
+  }
 
   ShortcutPicker {
     z: 20

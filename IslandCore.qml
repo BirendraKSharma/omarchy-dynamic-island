@@ -724,6 +724,7 @@ Item {
   }
   DefaultApps { id: appsSvc }
   RecordingService { id: recordingSvc }
+  WeatherFeed { id: weatherFeedSvc }
   AudioLevel {
     id: audioSvc
     active: false
@@ -738,6 +739,7 @@ Item {
   readonly property alias shelf: shelfSvc
   readonly property alias apps: appsSvc
   readonly property alias recording: recordingSvc
+  readonly property alias weatherFeed: weatherFeedSvc
 
   // Charging peek, the same moment iOS shows the green battery.
   readonly property var battery: UPower.displayDevice

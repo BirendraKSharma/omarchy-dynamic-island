@@ -58,11 +58,11 @@ BarWidget {
   implicitHeight: button.implicitHeight
 
   TextMetrics {
-    id: clockMetrics
+    id: statusMetrics
     font.family: root.bar ? root.bar.fontFamily : Style.font.family
     font.pixelSize: 14
     font.weight: Font.DemiBold
-    text: core.clockText
+    text: core.clockText + (core.weatherFeed && core.weatherFeed.inlineWeather !== "" ? "  " + core.weatherFeed.inlineWeather : "")
   }
 
   readonly property bool idleBare: core.primary === "idle" && !core.cfg("idleClock")
@@ -75,7 +75,7 @@ BarWidget {
       case "timer": return 92
       case "recording": return 86
       case "shelf": return 100
-      default: return core.cfg("idleClock") ? Math.max(88, Math.ceil(clockMetrics.advanceWidth) + 28) : 42
+      default: return core.cfg("idleClock") ? Math.max(88, Math.ceil(statusMetrics.advanceWidth) + 42) : 42
     }
   }
 
@@ -194,7 +194,7 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(core.page === "weather" ? 640 : Math.max(360, Math.min(core.expandedW, 520)))
+    contentWidth: popup.fittedContentWidth(core.page === "home" || core.page === "weather" ? 640 : Math.max(360, Math.min(core.expandedW, 520)))
     contentHeight: popup.fittedContentHeight(sheet.implicitHeight)
 
     Item {
@@ -202,7 +202,8 @@ BarWidget {
       width: parent.width
       implicitHeight: height
 
-      readonly property int chrome: core.page === "permission" ? 0 : 52
+      readonly property bool chromeVisible: core.page !== "permission"
+      readonly property int chrome: chromeVisible ? 80 : 0
       height: chrome + pageStack.currentHeight + 10
 
       Shortcut {
@@ -211,14 +212,35 @@ BarWidget {
         onActivated: root.close()
       }
 
+      StatusStrip {
+        id: statusHeader
+        anchors.top: parent.top
+        anchors.topMargin: 6
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: sheet.chromeVisible
+        island: core
+      }
+
+      Rectangle {
+        id: headerRule
+        anchors.top: parent.top
+        anchors.topMargin: 35
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: parent.width - 28
+        height: 1
+        color: Theme.hairline
+        visible: sheet.chromeVisible
+      }
+
       TabStrip {
         id: tabs
         anchors.top: parent.top
-        anchors.topMargin: 6
+        anchors.topMargin: 38
         x: Math.round((parent.width - width) / 2)
         width: parent.width
+        height: 34
         island: core
-        shown: root.popupOpen && core.page !== "permission"
+        shown: root.popupOpen && sheet.chromeVisible
       }
 
       Item {

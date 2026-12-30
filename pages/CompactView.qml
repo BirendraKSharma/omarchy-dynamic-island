@@ -27,19 +27,17 @@ Page {
   }
 
   // ---------------------------------------------------------------- idle
-  // At rest the pill shows the time by default; "idleClock": false keeps a
-  // quiet island mark instead (e.g. when another bar widget is the clock).
+  // At rest the pill shows the clock and live weather by default;
+  // "idleClock": false keeps a quiet island mark instead.
   Page {
     anchors.fill: parent
     shown: view.kind === "idle"
-    Label {
+    StatusStrip {
       anchors.centerIn: parent
-      visible: island.cfg("idleClock")
-      text: island.clockText
-      strong: true
-      tabular: true
-      horizontalAlignment: Text.AlignHCenter
-      Accessible.name: I18n.t("Saat ") + text
+      visible: view.island.cfg("idleClock")
+      island: view.island
+      showWeather: view.width >= 190
+      Accessible.role: Accessible.Button
     }
     Item {
       anchors.centerIn: parent

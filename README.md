@@ -11,20 +11,26 @@ separate bar layout, and no duplicate clock.
 
 ## Features
 
-- **In-bar compact pill** — idle shows the clock (or a small island mark, see `idleClock`), and live
-  activities replace it with compact music, agent, timer or screen-recording pills.
+- **In-bar compact pill** — idle shows the date, time and live weather (condition glyph, temperature,
+  this hour's rain chance, and the small amber live dot), and live activities replace it with compact
+  music, agent, timer or screen-recording pills. With `idleClock: false` it becomes a small island
+  mark.
 - **Themed dashboard popup** — opens inside Omarchy's own `PopupCard` using your current bar/popup
   colors and fonts. Pages: Home, Music, Calendar, AI agents (with permission approve/deny), Timer,
   Shelf and Weather.
-- **Home** — the big rolling clock and date, Do Not Disturb and idle-clock controls, live Omarchy
-  notifications (dismiss, clear or run an action), a compact now-playing/timer card and launch
-  shortcuts (with the shortcut picker).
+- **Shared island header** — the open popup repeats the same date/time/weather line above plain text
+  tabs, with shell restart and close at the right.
+- **Home** — Do Not Disturb, idle-clock switch and shortcut management, live Omarchy notifications
+  (dismiss, clear or run an action), a compact now-playing/timer card and a compact shortcut icon
+  row (with the shortcut picker).
 - **Calendar** — month grid with Japan and Nepal holidays, plus the selected day's Cronos-Calendar
   tasks (add, tick, delete) from the shared task store.
-- **Weather** — live conditions for Omarchy's configured weather location (Open-Meteo and wttr.in),
-  a next-12-hour temperature and precipitation chart, sunrise/sunset/UV/precipitation, a six-day
-  outlook and JMA warnings when the location is in Japan. Weather wording switches between 日本語
-  and English on the page and uses the same preferences file as the Weather Station plugin.
+- **Weather** — the islands' status line reads Omarchy's configured weather location
+  (`~/.local/state/omarchy/settings/weather.json`) directly, so no separate weather bar widget is
+  needed. The Weather tab shows live conditions (Open-Meteo and wttr.in), a next-12-hour temperature
+  and precipitation chart, sunrise/sunset/UV/precipitation, a six-day outlook and JMA warnings when
+  the location is in Japan. Weather wording switches between 日本語 and English on the page and uses
+  the same preferences file as the Weather Station plugin.
 - **Music** — any MPRIS player: artwork, scrubber, transport and waveform.
 - **Agents** — follows Omarchy's default agent (Claude Code, Codex, Antigravity CLI, OpenCode),
   with live sessions, permission prompts and the same agent hooks as upstream.
@@ -75,8 +81,8 @@ Changes apply live.
 
 | Key | Default | Notes |
 |---|---|---|
-| `idleClock` | `true` | When `true`, the idle pill shows the time; when `false`, it becomes a small 42 px island mark. Toggled from the **Idle clock** switch on Home, which writes this key. |
-| `clockFormat` | `"ddd d MMM  HH:mm"` | Format for the idle pill clock |
+| `idleClock` | `true` | When `true`, the idle pill shows the date, time and live weather; when `false`, it becomes a small 42 px island mark. Toggled from the **Idle clock** switch on Home, which writes this key. |
+| `clockFormat` | `"ddd d MMM  HH:mm"` | Format for the idle/header date and time |
 | `locale` | `""` | Empty follows the selected language |
 | `language` | `"en"` | `en`, `es`, `ru`, `tr` or `auto` |
 | `priority` | `["agent","recording","timer","music"]` | Which live activity takes the compact pill first |
