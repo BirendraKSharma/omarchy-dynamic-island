@@ -188,7 +188,7 @@ Item {
   Binding { target: Theme; property: "light"; value: island.lightMode }
   Binding { target: Theme; property: "bg"; value: island.hostBackground }
   Binding { target: Theme; property: "glass"; value: false }
-  Binding { target: Theme; property: "overrideInk"; value: island.hostForeground }
+  Binding { target: Theme; property: "overrideInk"; value: island.hostPopupOpen ? "transparent" : island.hostForeground }
 
   // Text follows the Omarchy system font (omarchy font set …).
   Process {
