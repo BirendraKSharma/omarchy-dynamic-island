@@ -859,7 +859,7 @@ Item {
   readonly property var pages: {
     var list = ["home"]
     if (music.available) list.push("music")
-    list.push("calendar", "agent", "timer", "shelf")
+    list.push("calendar", "agent", "timer", "shelf", "weather")
     return list
   }
 

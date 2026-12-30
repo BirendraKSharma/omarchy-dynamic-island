@@ -14,17 +14,23 @@ separate bar layout, and no duplicate clock.
 - **In-bar compact pill** — idle shows the clock (or a small island mark, see `idleClock`), and live
   activities replace it with compact music, agent, timer or screen-recording pills.
 - **Themed dashboard popup** — opens inside Omarchy's own `PopupCard` using your current bar/popup
-  colors and fonts. Pages: Home, Music, Calendar, AI agents (with permission approve/deny), Timer and
-  Shelf.
-- **Home** — clock, date, battery, idle-clock toggle, launch shortcuts (with the shortcut picker).
+  colors and fonts. Pages: Home, Music, Calendar, AI agents (with permission approve/deny), Timer,
+  Shelf and Weather.
+- **Home** — the big rolling clock and date, Do Not Disturb and idle-clock controls, live Omarchy
+  notifications (dismiss, clear or run an action), a compact now-playing/timer card and launch
+  shortcuts (with the shortcut picker).
 - **Calendar** — month grid with Japan and Nepal holidays, plus the selected day's Cronos-Calendar
   tasks (add, tick, delete) from the shared task store.
+- **Weather** — live conditions for Omarchy's configured weather location (Open-Meteo and wttr.in),
+  a next-12-hour temperature and precipitation chart, sunrise/sunset/UV/precipitation, a six-day
+  outlook and JMA warnings when the location is in Japan. Weather wording switches between 日本語
+  and English on the page and uses the same preferences file as the Weather Station plugin.
 - **Music** — any MPRIS player: artwork, scrubber, transport and waveform.
 - **Agents** — follows Omarchy's default agent (Claude Code, Codex, Antigravity CLI, OpenCode),
   with live sessions, permission prompts and the same agent hooks as upstream.
 - **Timer, screen recording and shelf** — same as upstream, inside the popup.
-- **Language** — English, Spanish, Russian and Turkish, following the flag on Home or the
-  `language` setting.
+- **Language** — English, Spanish, Russian and Turkish interface strings follow the `language`
+  setting (the Weather page also has its own 日本語 / English switch).
 
 ## Controls
 
@@ -96,4 +102,8 @@ Changes apply live.
 MIT — see [LICENSE](LICENSE). Original work copyright (c) 2026 Ömer Faruk Altıntaş; bar-widget
 adaptation and idle pill options in this fork. Calendar task store/model helpers and Japan/Nepal
 holiday data are vendored from [Cronos-Calendar](https://github.com/angelherman0130-cell/omarchy-cronos-calendar),
-MIT — see [LICENSE-Cronos-Calendar](LICENSE-Cronos-Calendar).
+MIT — see [LICENSE-Cronos-Calendar](LICENSE-Cronos-Calendar). Weather helpers, seasonal calendar and
+JMA warning client are vendored from [Weather Station · Japan](https://github.com/HakataMike/omarchy-weather-japan)
+(MIT, © 2026 HakataMike) — see [LICENSE-Weather-Japan](LICENSE-Weather-Japan). Weather data is
+provided by [Open-Meteo](https://open-meteo.com), [wttr.in](https://wttr.in) and the
+[Japan Meteorological Agency](https://www.jma.go.jp/bosai/warning/).

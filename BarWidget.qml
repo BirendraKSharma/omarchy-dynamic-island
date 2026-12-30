@@ -194,7 +194,7 @@ BarWidget {
     bar: root.bar
     owner: root
     open: root.popupOpen
-    contentWidth: popup.fittedContentWidth(Math.max(360, Math.min(core.expandedW, 520)))
+    contentWidth: popup.fittedContentWidth(core.page === "weather" ? 640 : Math.max(360, Math.min(core.expandedW, 520)))
     contentHeight: popup.fittedContentHeight(sheet.implicitHeight)
 
     Item {
@@ -238,6 +238,7 @@ BarWidget {
             case "permission": return permissionPage.implicitHeight
             case "timer": return timerPage.implicitHeight
             case "shelf": return shelfPage.implicitHeight
+            case "weather": return weatherPage.implicitHeight
             default: return homePage.implicitHeight
           }
         }
@@ -249,6 +250,7 @@ BarWidget {
         PermissionPage { slide: core.pageSlide; id: permissionPage; island: core; width: parent.width; shown: pageStack.open && core.page === "permission" }
         TimerPage { slide: core.pageSlide; id: timerPage; island: core; width: parent.width; shown: pageStack.open && core.page === "timer" }
         ShelfPage { slide: core.pageSlide; id: shelfPage; island: core; width: parent.width; shown: pageStack.open && core.page === "shelf" }
+        WeatherPage { slide: core.pageSlide; id: weatherPage; island: core; width: parent.width; shown: pageStack.open && core.page === "weather" }
       }
     }
   }

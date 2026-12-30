@@ -14,16 +14,17 @@ Page {
     home:     { icon: "home",     name: I18n.t("Ana") },
     music:    { icon: "music",    name: I18n.t("Müzik") },
     calendar: { icon: "calendar", name: I18n.t("Takvim") },
-    // Six segments in the bar popup leave room for a short label only; the
-    // agent's own mark tells it apart and the full name is in `names`.
+    // The popup fits seven segments: each gets a short label, the icon is
+    // kept only where it identifies the page and the full name is in `names`.
     agent:    { icon: "sparkles", name: "AI" },
     timer:    { icon: "timer",    name: I18n.t("Sayaç") },   // short; the full name is in `names`
-    shelf:    { icon: "shelf",    name: I18n.t("Raf") }
+    shelf:    { icon: "shelf",    name: I18n.t("Raf") },
+    weather:  { icon: "",         name: I18n.t("Hava") }
   })
   readonly property var names: ({ home: I18n.t("Ana sayfa"), music: I18n.t("Müzik"),
     calendar: I18n.t("Takvim"),
     agent: "AI" + (island.runningAgents.length ? ": " + island.runningAgents.map(id => island.profile(id).product).join(", ") : ""),
-    timer: I18n.t("Zamanlayıcı"), shelf: I18n.t("Raf") })
+    timer: I18n.t("Zamanlayıcı"), shelf: I18n.t("Raf"), weather: I18n.t("Hava durumu") })
 
   // The end cap: its own pill holding restart and close.
   readonly property int closeSize: 34
@@ -255,11 +256,13 @@ Page {
       // first a 12 px font, then dropping the icon for that tab, then an
       // ellipsis. The icon always stays on the AI tab: it is what tells the
       // agent apart at a glance, and its name gives way.
-      readonly property real room: strip.segment - 6
+      // Seven tabs in the narrower pages leave about 58 px per segment; trim
+      // the side gutter there so "Calendar" stays whole instead of eliding.
+      readonly property real room: strip.segment - (strip.segment < 64 ? 2 : 6)
       TextMetrics { id: wide; font.family: Theme.font; font.pixelSize: 13; font.weight: Font.DemiBold; text: tab.info.name }
       TextMetrics { id: small; font.family: Theme.font; font.pixelSize: 12; font.weight: Font.DemiBold; text: tab.info.name }
       TextMetrics { id: tiny; font.family: Theme.font; font.pixelSize: 11; font.weight: Font.DemiBold; text: tab.info.name }
-      readonly property bool showIcon: key === "agent" || 25 + Math.ceil(tiny.advanceWidth) <= room
+      readonly property bool showIcon: key === "agent" || (key !== "weather" && 25 + Math.ceil(tiny.advanceWidth) <= room)
       readonly property int fontSize: wide.advanceWidth <= room - (showIcon ? 25 : 0) ? 13
         : small.advanceWidth <= room - (showIcon ? 25 : 0) ? 12 : 11
       // Several agents running: their marks side by side, no name.

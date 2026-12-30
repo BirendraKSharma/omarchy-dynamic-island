@@ -48,6 +48,7 @@ QtObject {
   readonly property color green: light ? "#34C759" : "#30D158"
   readonly property color red: light ? "#FF3B30" : "#FF453A"
   readonly property color blue: light ? "#007AFF" : "#0A84FF"
+  readonly property color sky: light ? "#3A83B8" : "#7FB8E6"
   readonly property color yellow: light ? "#FFCC00" : "#FFD60A"
   readonly property color claude: "#D97757"       // official Claude brand color
   readonly property color claudeGlow: "#F0B49B"   // Claude Code's shimmer band

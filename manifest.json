@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "author": "crsstha",
   "license": "MIT",
-  "description": "Dynamic Island's music, calendar, agents, timer, recording and shelf as an Omarchy bar widget, in the bar's own theme.",
+  "description": "Dynamic Island's music, calendar, weather, agents, timer, recording and shelf as an Omarchy bar widget, in the bar's own theme.",
   "kinds": [
     "bar-widget"
   ],
