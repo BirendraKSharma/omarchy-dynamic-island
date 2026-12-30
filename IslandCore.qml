@@ -16,7 +16,7 @@ import "components/Agents.js" as Agents
 // One black shape, three sizes:
 //   compact  – sits in the bar; idle clock or a live activity's leading/trailing
 //   peek     – a brief wider banner (track change, agent finished, charging…)
-//   expanded – the full card; pages for home, music, agent, timer and shelf
+//   expanded – the full card; pages for home, music, calendar, agent, timer and shelf
 // Alerts (an agent permission request, a finished timer) expand on their own
 // and hold the island open until answered.
 //
@@ -859,7 +859,7 @@ Item {
   readonly property var pages: {
     var list = ["home"]
     if (music.available) list.push("music")
-    list.push("agent", "timer", "shelf")
+    list.push("calendar", "agent", "timer", "shelf")
     return list
   }
 

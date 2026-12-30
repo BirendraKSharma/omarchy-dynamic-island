@@ -14,8 +14,11 @@ separate bar layout, and no duplicate clock.
 - **In-bar compact pill** — idle shows the clock (or a small island mark, see `idleClock`), and live
   activities replace it with compact music, agent, timer or screen-recording pills.
 - **Themed dashboard popup** — opens inside Omarchy's own `PopupCard` using your current bar/popup
-  colors and fonts. Pages: Home, Music, AI agents (with permission approve/deny), Timer and Shelf.
+  colors and fonts. Pages: Home, Music, Calendar, AI agents (with permission approve/deny), Timer and
+  Shelf.
 - **Home** — clock, date, battery, idle-clock toggle, launch shortcuts (with the shortcut picker).
+- **Calendar** — month grid with Japan and Nepal holidays, plus the selected day's Cronos-Calendar
+  tasks (add, tick, delete) from the shared task store.
 - **Music** — any MPRIS player: artwork, scrubber, transport and waveform.
 - **Agents** — follows Omarchy's default agent (Claude Code, Codex, Antigravity CLI, OpenCode),
   with live sessions, permission prompts and the same agent hooks as upstream.
@@ -91,4 +94,6 @@ Changes apply live.
 ## Credits and license
 
 MIT — see [LICENSE](LICENSE). Original work copyright (c) 2026 Ömer Faruk Altıntaş; bar-widget
-adaptation and idle pill options in this fork.
+adaptation and idle pill options in this fork. Calendar task store/model helpers and Japan/Nepal
+holiday data are vendored from [Cronos-Calendar](https://github.com/angelherman0130-cell/omarchy-cronos-calendar),
+MIT — see [LICENSE-Cronos-Calendar](LICENSE-Cronos-Calendar).

@@ -233,6 +233,7 @@ BarWidget {
         readonly property int currentHeight: {
           switch (core.page) {
             case "music": return musicPage.implicitHeight
+            case "calendar": return calendarPage.implicitHeight
             case "agent": return agentPage.implicitHeight
             case "permission": return permissionPage.implicitHeight
             case "timer": return timerPage.implicitHeight
@@ -243,6 +244,7 @@ BarWidget {
 
         HomePage { slide: core.pageSlide; id: homePage; island: core; width: parent.width; shown: pageStack.open && core.page === "home" }
         MusicPage { slide: core.pageSlide; id: musicPage; island: core; width: parent.width; shown: pageStack.open && core.page === "music" }
+        CalendarPage { slide: core.pageSlide; id: calendarPage; island: core; width: parent.width; shown: pageStack.open && core.page === "calendar" }
         AgentPage { slide: core.pageSlide; id: agentPage; island: core; width: parent.width; shown: pageStack.open && core.page === "agent" }
         PermissionPage { slide: core.pageSlide; id: permissionPage; island: core; width: parent.width; shown: pageStack.open && core.page === "permission" }
         TimerPage { slide: core.pageSlide; id: timerPage; island: core; width: parent.width; shown: pageStack.open && core.page === "timer" }

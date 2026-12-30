@@ -5,9 +5,13 @@
   "version": "1.0.0",
   "author": "crsstha",
   "license": "MIT",
-  "description": "Dynamic Island's music, agents, timer, recording and shelf as an Omarchy bar widget, in the bar's own theme.",
-  "kinds": ["bar-widget"],
-  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "description": "Dynamic Island's music, calendar, agents, timer, recording and shelf as an Omarchy bar widget, in the bar's own theme.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
   "barWidget": {
     "displayName": "Dynamic Island Bar",
     "description": "An in-bar Dynamic Island: compact clock/activity pill opening a themed popup",

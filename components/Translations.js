@@ -222,7 +222,22 @@ var en = {
   "Oto": "Auto",
   "İmleçle birlikte gezer": "Follows the pointer",
   "Dahili ekran": "Built-in display",
-  "Dahili": "Built-in"
+  "Dahili": "Built-in",
+  "Takvim": "Calendar",
+  "Önceki ay": "Previous month",
+  "Sonraki ay": "Next month",
+  "Bugün": "Today",
+  "Bu güne görev eklenmedi": "No tasks for this day",
+  "Görev ekle…": "Add task…",
+  "Görev ekle": "Add task",
+  "Görevi tamamla": "Mark task done",
+  "Görevi geri al": "Mark task not done",
+  "Görevi sil": "Delete task",
+  "Yüksek": "High",
+  "Orta": "Medium",
+  "Düşük": "Low",
+  "Japonya": "Japan",
+  "Nepal": "Nepal"
 }
 
 var es = {
@@ -444,7 +459,22 @@ var es = {
   "Oto": "Auto",
   "İmleçle birlikte gezer": "Sigue al puntero",
   "Dahili ekran": "Pantalla integrada",
-  "Dahili": "Integrada"
+  "Dahili": "Integrada",
+  "Takvim": "Calendario",
+  "Önceki ay": "Mes anterior",
+  "Sonraki ay": "Mes siguiente",
+  "Bugün": "Hoy",
+  "Bu güne görev eklenmedi": "No hay tareas para este día",
+  "Görev ekle…": "Añadir tarea…",
+  "Görev ekle": "Añadir tarea",
+  "Görevi tamamla": "Marcar tarea como hecha",
+  "Görevi geri al": "Marcar tarea como no hecha",
+  "Görevi sil": "Eliminar tarea",
+  "Yüksek": "Alta",
+  "Orta": "Media",
+  "Düşük": "Baja",
+  "Japonya": "Japón",
+  "Nepal": "Nepal"
 }
 
 var ru = {
@@ -666,5 +696,20 @@ var ru = {
   "Oto": "Авто",
   "İmleçle birlikte gezer": "Следует за указателем",
   "Dahili ekran": "Встроенный экран",
-  "Dahili": "Встроенный"
+  "Dahili": "Встроенный",
+  "Takvim": "Календарь",
+  "Önceki ay": "Предыдущий месяц",
+  "Sonraki ay": "Следующий месяц",
+  "Bugün": "Сегодня",
+  "Bu güne görev eklenmedi": "На этот день задач нет",
+  "Görev ekle…": "Добавить задачу…",
+  "Görev ekle": "Добавить задачу",
+  "Görevi tamamla": "Отметить задачу выполненной",
+  "Görevi geri al": "Снять отметку о выполнении",
+  "Görevi sil": "Удалить задачу",
+  "Yüksek": "Высокий",
+  "Orta": "Средний",
+  "Düşük": "Низкий",
+  "Japonya": "Япония",
+  "Nepal": "Непал"
 }

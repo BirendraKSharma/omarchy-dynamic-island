@@ -11,15 +11,17 @@ Page {
   height: 36
 
   readonly property var meta: ({
-    home:   { icon: "home",   name: I18n.t("Ana") },
-    music:  { icon: "music",  name: I18n.t("Müzik") },
+    home:     { icon: "home",     name: I18n.t("Ana") },
+    music:    { icon: "music",    name: I18n.t("Müzik") },
+    calendar: { icon: "calendar", name: I18n.t("Takvim") },
     // Six segments in the bar popup leave room for a short label only; the
     // agent's own mark tells it apart and the full name is in `names`.
-    agent:  { icon: "sparkles", name: "AI" },
-    timer:  { icon: "timer",  name: I18n.t("Sayaç") },   // short; the full name is in `names`
-    shelf:  { icon: "shelf",  name: I18n.t("Raf") }
+    agent:    { icon: "sparkles", name: "AI" },
+    timer:    { icon: "timer",    name: I18n.t("Sayaç") },   // short; the full name is in `names`
+    shelf:    { icon: "shelf",    name: I18n.t("Raf") }
   })
   readonly property var names: ({ home: I18n.t("Ana sayfa"), music: I18n.t("Müzik"),
+    calendar: I18n.t("Takvim"),
     agent: "AI" + (island.runningAgents.length ? ": " + island.runningAgents.map(id => island.profile(id).product).join(", ") : ""),
     timer: I18n.t("Zamanlayıcı"), shelf: I18n.t("Raf") })
 
@@ -250,13 +252,16 @@ Page {
 
       // Icon + label measured as one block and centered in the segment.
       // Long labels (some languages) step down instead of spilling over:
-      // first a 12 px font, then an ellipsis. The icon always stays: it is
-      // what tells the tabs apart at a glance.
-      readonly property real room: strip.segment - 14
+      // first a 12 px font, then dropping the icon for that tab, then an
+      // ellipsis. The icon always stays on the AI tab: it is what tells the
+      // agent apart at a glance, and its name gives way.
+      readonly property real room: strip.segment - 6
       TextMetrics { id: wide; font.family: Theme.font; font.pixelSize: 13; font.weight: Font.DemiBold; text: tab.info.name }
-      readonly property int fontSize: 25 + wide.advanceWidth <= room ? 13 : 12
-      // The AI tab always keeps the running agent's mark; its name gives way.
-      readonly property bool showIcon: key === "agent" || room >= 25 + 18
+      TextMetrics { id: small; font.family: Theme.font; font.pixelSize: 12; font.weight: Font.DemiBold; text: tab.info.name }
+      TextMetrics { id: tiny; font.family: Theme.font; font.pixelSize: 11; font.weight: Font.DemiBold; text: tab.info.name }
+      readonly property bool showIcon: key === "agent" || 25 + Math.ceil(tiny.advanceWidth) <= room
+      readonly property int fontSize: wide.advanceWidth <= room - (showIcon ? 25 : 0) ? 13
+        : small.advanceWidth <= room - (showIcon ? 25 : 0) ? 12 : 11
       // Several agents running: their marks side by side, no name.
       readonly property bool marksOnly: key === "agent" && island.runningAgents.length > 1
       Row {
